@@ -122,7 +122,9 @@ COL_WIDTHS = {
     3: [26, 34, 44],
     4: [24, 34, 34, 44],
     5: [28, 46, 40, 40, 40],
+    6: [16, 30, 26, 26, 26, 20],
     7: [7, 30, 26, 30, 26, 30, 22],
+    8: [14, 22, 5, 9, 8, 16, 7, 28],
 }
 HEADER_FILL = PatternFill("solid", fgColor="305496")
 TITLE_FONT = Font(name="微软雅黑", size=14, bold=True, color="1F3864")
@@ -149,9 +151,46 @@ def safe_title(name: str) -> str:
     return cleaned[:31]
 
 
-def write_xlsx(blocks: list[tuple], path: Path) -> None:
-    wb = Workbook()
-    wb.remove(wb.active)
+# benchmark 报告的二节标题 → 短的 ASCII 表名（中文标题被 31 字符截断会切在字中间，
+# 且中文表名在跨机/跨工具传递时容易出现编码问题）
+BENCH_SHEET_ALIAS = {
+    "0.": "0-Scope",
+    "0bis": "0b-Architecture",
+    "0ter": "0c-FastenerRev",
+    "A.": "A-Mech",
+    "B.": "B-Material",
+    "C.": "C-Cost",
+    "D.": "D-Process",
+    "结论": "E-Conclusion",
+    "补充需求": "F-Requests",
+}
+
+
+def alias_sheet_name(heading: str) -> str:
+    """把 benchmark 的中文章节名映射成短 ASCII 表名；无匹配则原样清洗。"""
+    for key, alias in BENCH_SHEET_ALIAS.items():
+        if heading.startswith(key):
+            return alias
+    return safe_title(heading)
+
+
+def write_xlsx(blocks: list[tuple], path: Path, *, append_to: Path | None = None,
+               prefix: str = "", alias_names: bool = False) -> None:
+    """Markdown → Excel.
+
+    append_to  : 把本文件切出的表**追加**到已有工作簿（用于"should-cost 7 表 + benchmark
+                 四表"合成一个交付件），已存在的同名表不覆盖，改为追加序号后缀。
+    prefix     : 给每张表名加前缀，便于把 benchmark 表排在 7 表之后（如 `8-Bench-`）。
+    alias_names: 用 BENCH_SHEET_ALIAS 把中文长标题换成短 ASCII 表名。
+    """
+    exists = append_to is not None and append_to.exists()
+    if exists:
+        from openpyxl import load_workbook
+        wb = load_workbook(append_to)
+        path = append_to
+    else:
+        wb = Workbook()
+        wb.remove(wb.active)
 
     # 按二级标题切分；文档开头的标题并入第一节，避免留一个只有标题的空表
     sections: list[tuple[str, list[tuple]]] = []
@@ -168,21 +207,22 @@ def write_xlsx(blocks: list[tuple], path: Path) -> None:
     else:
         sections[0][1][:0] = pending
 
-    used: set[str] = set()
+    used: set[str] = set(wb.sheetnames) if exists else set()
     for name, sheet_blocks in sections:
-        title = name
+        base = alias_sheet_name(name) if alias_names else name
+        title = safe_title(prefix + base)
         suffix = 2
         while title in used:
-            title = safe_title(f"{name}-{suffix}")
+            title = safe_title(f"{prefix}{base}-{suffix}")
             suffix += 1
         used.add(title)
 
         ws = wb.create_sheet(title)
         ws.sheet_view.showGridLines = False
-        col_count = 5
-        for block in sheet_blocks:
-            if block[0] == "table":
-                col_count = max(col_count, len(block[1][0]))
+        # 列数 = 本表内最宽表格的列数（无表格的表按 1 列，避免给无表格的结论表
+        # 多画出死列；也避免 8 列质量表被当 5 列塞进等宽兜底）。
+        col_count = max((len(block[1][0]) for block in sheet_blocks
+                         if block[0] == "table"), default=1)
         widths = COL_WIDTHS.get(col_count, [28] * col_count)
         for idx, width in enumerate(widths, start=1):
             ws.column_dimensions[get_column_letter(idx)].width = width
@@ -210,8 +250,8 @@ def write_xlsx(blocks: list[tuple], path: Path) -> None:
             elif kind == "list":
                 items, ordered = block[1], block[2]
                 for n, item in enumerate(items, start=1):
-                    prefix = f"{n}. " if ordered else "• "
-                    cell = ws.cell(row=row, column=1, value=prefix + plain(item))
+                    bullet = f"{n}. " if ordered else "• "
+                    cell = ws.cell(row=row, column=1, value=bullet + plain(item))
                     cell.font = BODY_FONT
                     cell.alignment = Alignment(wrap_text=True, vertical="top", indent=1)
                     ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=col_count)
@@ -256,7 +296,9 @@ DOC_COL_WIDTHS = {
     3: [5.0, 9.0, 12.5],
     4: [4.2, 7.2, 7.0, 8.3],
     5: [4.8, 6.4, 5.1, 5.1, 5.2],
+    6: [3.2, 6.0, 5.2, 5.2, 5.2, 3.0],
     7: [1.3, 4.6, 4.0, 4.4, 3.8, 4.4, 3.0],
+    8: [3.0, 4.4, 1.4, 2.0, 1.6, 3.2, 1.4, 5.0],
 }
 
 
@@ -384,6 +426,18 @@ def main() -> int:
     parser.add_argument("src", type=Path, help="Markdown 报告路径")
     parser.add_argument("--xlsx", type=Path, default=None, help="Excel 输出路径，缺省同名")
     parser.add_argument(
+        "--append-to", type=Path, default=None,
+        help="把表追加进已有工作簿（例如 should-cost 7 表 + benchmark 四表合成一个文件）",
+    )
+    parser.add_argument(
+        "--sheet-prefix", default="",
+        help="给每张表名加前缀，便于排在已有表之后，例如 '8-Bench-'",
+    )
+    parser.add_argument(
+        "--alias-names", action="store_true",
+        help="用短 ASCII 表名（benchmark 四表：0-Scope/A-Mech/B-Material/C-Cost/D-Process…）",
+    )
+    parser.add_argument(
         "--docx", type=Path, nargs="?", const=Path("__auto__"), default=None,
         help="额外导出 Word；不带值时用同名 .docx",
     )
@@ -396,6 +450,15 @@ def main() -> int:
     blocks = parse_blocks(args.src.read_text(encoding="utf-8"))
     if not blocks:
         raise SystemExit(f"{args.src} 没有解析出任何内容")
+
+    if args.append_to is not None:
+        if not args.append_to.exists():
+            raise SystemExit(f"--append-to 目标不存在：{args.append_to}")
+        # 追加模式：prefix 禁止冒号（Excel 表名非法字符）
+        write_xlsx(blocks, args.append_to, append_to=args.append_to,
+                   prefix=args.sheet_prefix, alias_names=args.alias_names)
+        print(f"已追加到 {args.append_to}")
+        return 0
 
     # 默认只出 Excel；Word 需显式 --docx
     xlsx_path = args.xlsx or args.src.with_suffix(".xlsx")
