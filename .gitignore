@@ -19,6 +19,11 @@
 !/samples/
 # deck 生成器硬编码了 EX90 实测成本数字与照片路径，属分析产物，不上传
 /tools/build_inverter_deck_en.py
+/tools/build_dcdc_deck_from_ref.py
+/tools/build_inverter_deck_v1x.py
+/tools/build_dcdc_deck_en.py
+# test_deck_identity 依赖上面的 deck 生成器（subprocess 调用），一并排除
+/tests/test_deck_identity.py
 
 # 放行：测试（fixtures 是脱敏演示数据）
 !/tests/
