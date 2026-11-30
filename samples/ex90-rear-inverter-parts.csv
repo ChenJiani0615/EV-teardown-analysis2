@@ -1,0 +1,13 @@
+CS Part,Quantity,Part Weight,Fastener Weight,Total Weight (kg),Material Group,Material Species,Material Species (Tested),Manufacturer,Marking Number,Length,Width,Height,Thickness (T),Part Type,Number of Interface
+A2821200132,1,0.525,0.004,0.529,Mixed Material,"Copper Unknown, Plastic Unknown, Ferrite, Steel Unknown, Sticker","Plastic PBT",,,190,170,35,4,Assembly,2
+A2822800057,1,0.144,0.023,0.167,Mixed Material,"Aluminium Unknown, Sealants",,,42017245,6,235,235,1.3,Assembly,13
+A2822800108,1,2.463,,2.463,Metal,Aluminium ENAC43500,,,"42001524 23250 / 42001523 23270 / 42040582",252,385,92,,Part,
+A2821200241,1,0.103,0.003,0.106,EE Components,"Sensors, Plastic PBT-GF30",,LEM INTERNATIONAL,,134.2,32,15.7,,Assembly,2
+A2821200150,1,0.023,0.004,0.027,EE Components,PCB,,,42005346AL02,68.04,38.06,22.43,,Assembly,2
+A2821201070,1,0.177,0.017,0.194,EE Components,PCB,,,42001354C,195,169,43,,Assembly,10
+A2822800181,1,0.052,0.024,0.076,Mixed Material,"Plastic PPA-GF35, Steel Unknown, Brass Unknown","Plastic PPA",,42034656 2,191,27.1,20.5,,Assembly,8
+A2821200208,1,0.333,0.007,0.34,EE Components,"EE Components, Plastic PPS-GF30, Copper Unknown, Aluminium Unknown, Steel Unknown","Plastic PPS",,"42016297, 42016298",118,116,98,3,Assembly,4
+A2821200401,1,0.225,0.01,0.235,EE Components,PCB,,,42035735B,214,210,45,,Assembly,6
+A2821200152,1,1.236,0.041,1.277,EE Components,"Capacitor, Plastic PPS-GF40, Plastic EP, Plastic PP, Plastic Unknown, Copper Unknown, Sealants, Steel Unknown",,SAMWHA CAPACITOR GROUP,42035129.B,207,142,57.9,,Assembly,16
+A2821200138,1,0.05,0.005,0.055,Mixed Material,"Plastic PBT-GF30, Brass Unknown, Aluminium Unknown","Plastic PBT",,42041264,141,85,45,,Assembly,3
+A2822800094,1,1.379,0.025,1.404,Mixed Material,"Aluminium ENAC43500, Sealants, Steel Unknown",,,42040584,255,385,138,,Assembly,14
