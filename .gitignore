@@ -37,6 +37,14 @@
 !/LICENSE
 !/requirements.txt
 
+# 放行：photos / reports 目录骨架（仅 .gitkeep 占位，真实内容不上传）
+!/photos/
+/photos/*
+!/photos/.gitkeep
+!/reports/
+/reports/*
+!/reports/.gitkeep
+
 # Python 缓存（即使在被放行的目录里也排除）
 __pycache__/
 *.py[cod]
