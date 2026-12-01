@@ -44,6 +44,8 @@ cp -R .github/skills/ev-teardown-benchmark ~/.copilot/skills/
 
 > Skill 只能在 `.github/skills/`、`.agents/skills/`、`.claude/skills/` 或 `~/.copilot/skills/` 等位置被发现；用户级 prompts 目录不承载 skill。
 
+> ⚠️ **模式 B（Should-Cost）依赖仓库根目录**：上面的 `Copy-Item` 只装了 skill 目录本身。模式 B 的生成器与价格目录在仓库根的 `tools/` 和 `data/benchmark/` 下（SKILL.md 里写的是 `python tools/build_should_cost_workbook_v1x.py ...`，相对仓库根）。只把 skill 目录拷到个人环境时，模式 A 可用，模式 B 跑不起来。**要完整使用两种模式，请直接 clone 整个仓库并在仓库根目录运行**，不要只拷贝 skill 子目录。
+
 > 📖 **不想读术语？** 看大白话版安装使用说明：`docs/安装使用-大白话.md`
 
 ## 使用

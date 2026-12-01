@@ -44,6 +44,8 @@ cp -R .github/skills/ev-teardown-benchmark ~/.copilot/skills/
 
 > Skills are only discovered in `.github/skills/`, `.agents/skills/`, `.claude/skills/`, or `~/.copilot/skills/`; user-level prompts directories do not host skills.
 
+> ⚠️ **Mode B (Should-Cost) depends on the repository root**: the `Copy-Item` above installs only the skill directory itself. Mode B's generator and price catalogs live under `tools/` and `data/benchmark/` at the repository root (the SKILL.md runs `python tools/build_should_cost_workbook_v1x.py ...`, relative to the repo root). If you copy only the skill subdirectory to your user environment, Mode A works but Mode B does not. **To use both modes, clone the whole repository and run from the repository root** — do not copy just the skill subdirectory.
+
 ## Usage
 
 1. Type `/ev-teardown-benchmark` in the chat, or just describe the task (auto-loads when keywords match).

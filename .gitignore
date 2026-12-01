@@ -53,6 +53,11 @@
 !/data/benchmark/benchmark-price-catalog.csv
 !/data/benchmark/benchmark-price-catalog-v1x.csv
 
+# 放行：参考 PPT（pptx 形态的格式参照稿，SKILL.md 与 ppt-template.md 引用）
+!/data/referance/
+/data/referance/*
+!/data/referance/Volvo_EX90_Rear_Inverter_Benchmark_&_Should-Cost_Analysis.pptx
+
 # Python 缓存（即使在被放行的目录里也排除）
 __pycache__/
 *.py[cod]
