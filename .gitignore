@@ -45,6 +45,14 @@
 /reports/*
 !/reports/.gitkeep
 
+# 放行：基准价格目录（模式 B Should-Cost 的单一数据源，随仓库分发）
+!/data/
+/data/*
+!/data/benchmark/
+/data/benchmark/*
+!/data/benchmark/benchmark-price-catalog.csv
+!/data/benchmark/benchmark-price-catalog-v1x.csv
+
 # Python 缓存（即使在被放行的目录里也排除）
 __pycache__/
 *.py[cod]
