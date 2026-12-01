@@ -3,7 +3,7 @@
 """Should-Cost 工作簿生成器 —— **v1x**（PPC = MAT + VA，逐件 M1–M5 计价）。
 
 与 `build_should_cost_workbook_v2.py` 的关系：两者并存，**互不改动**。本文件按
-`should-cost-engineering-v1x/SKILL.md` 的 Step 10 重建。
+`ev-teardown-benchmark/SKILL.md` 的「二、Should-Cost 核算（模式 B）」Step 10 重建。
 
 | 项 | v2（旧） | v1x（本文件） |
 |---|---|---|

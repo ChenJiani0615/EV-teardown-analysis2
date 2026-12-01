@@ -381,7 +381,6 @@ python .github/skills/ev-teardown-benchmark/scripts/surface_scan.py check --ledg
 把拆解照片、规格、BOM 转成**可追溯的成本模型**。验收标准：打开 `2-BOM`，每个实物零件行都能看到"单价是多少、这个数怎么来的、有没有计入整机"。
 校准数据见 [calibration-benchmark.md](./references/calibration-benchmark.md)，价格目录见 `data/benchmark/benchmark-price-catalog-v1x.csv`。
 
-> **版本关系**：模式 B 是 v1（CLI + 叶件 CSV；表 3 `3-ProcessCost`、表 5 `5-Opportunities`）。另有独立 skill `should-cost-engineering-v2`（JSON 驱动；表 3 `3-VA`、表 5 `5-Gap`），其说明未随本次合并核对。两套 7 表的公式按表名引用，不可互读。同一产品两版都建过时，不要混用数字，先在 `7-Evidence` 写明采用哪一版。
 > **与模式 A 的分工**：模式 A 出结构/材料结论并禁止编金额；模式 B 在被要求给金额时建立模型。目录补价只在模式 B 被调用时生效。
 > 模式 B 不含任何具体产品；目标产品信息放 `targets/<产品>.md`。
 

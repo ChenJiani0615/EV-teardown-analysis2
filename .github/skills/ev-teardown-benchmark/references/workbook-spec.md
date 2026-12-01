@@ -12,7 +12,7 @@
 | 6 | `6-Sensitivity` | 单因子三档、待取证排序 |
 | 7 | `7-Evidence` | 数据缺口、待核实事项、版本说明、M5 清单 |
 
-> 本规范随 `SKILL.md` Step 10 同步。与 `should-cost-engineering`（v1 原件）的 43 列 `2-BOM` **不可互读公式**；与 `should-cost-engineering-v2` 的 JSON 驱动模型也不可混读。
+> 本规范随 `SKILL.md` Step 10 同步。与 `should-cost-engineering`（v1 原件）的 43 列 `2-BOM` **不可互读公式**。
 
 ## 0. 全局约束
 
