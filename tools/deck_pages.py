@@ -33,9 +33,11 @@ from __future__ import annotations
 import re
 from copy import deepcopy
 
+from pptx.dml.color import RGBColor
+from pptx.enum.text import PP_ALIGN
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
-from pptx.util import Emu
+from pptx.util import Emu, Inches, Pt
 
 PAGE_RE = re.compile(r"Slide\s*(\d+)\s*/\s*(\d+)")
 
@@ -201,3 +203,147 @@ def renumber_footers(prs):
         _set_shape_text(sh, f"Slide {n} / {total}")
         assigned.append((i, n))
     return total, assigned
+
+
+# ============================================================ text / table / geometry helpers
+# Shared by every deck generator (generic + EX90-specific).  Kept free of any
+# module-level side effect so the generators can import them safely.
+
+def rebuild_par(par, parts):
+    """Replace a paragraph's content, keeping the original run formatting."""
+    pEl = par._p
+    runs = pEl.findall(qn("a:r"))
+    rPr = runs[0].find(qn("a:rPr")) if runs else None
+    rPr = deepcopy(rPr) if rPr is not None else None
+    for child in list(pEl):
+        if child.tag in (qn("a:r"), qn("a:br"), qn("a:fld")):
+            pEl.remove(child)
+    end = pEl.find(qn("a:endParaRPr"))
+    for i, s in enumerate(parts):
+        new = []
+        if i:
+            new.append(pEl.makeelement(qn("a:br"), {}))
+        r = pEl.makeelement(qn("a:r"), {})
+        if rPr is not None:
+            r.append(deepcopy(rPr))
+        t = r.makeelement(qn("a:t"), {})
+        t.text = s
+        r.append(t)
+        new.append(r)
+        for el in new:
+            if end is not None:
+                end.addprevious(el)
+            else:
+                pEl.append(el)
+
+
+def set_text(shape, value):
+    """value = str (single line) or list of str (multi-line paragraph)."""
+    tf = shape.text_frame
+    parts = value if isinstance(value, list) else [value]
+    rebuild_par(tf.paragraphs[0], parts)
+
+
+def set_par(shape, idx, value):
+    tf = shape.text_frame
+    parts = value if isinstance(value, list) else [value]
+    pars = tf.paragraphs
+    if idx < len(pars):
+        rebuild_par(pars[idx], parts)
+
+
+def set_cell(shape, r, c, value):
+    cell = shape.table.cell(r, c)
+    rebuild_par(cell.text_frame.paragraphs[0], [value])
+
+
+def set_runs(shape, texts):
+    """Replace the text of existing runs one-by-one (keeps each run's own size).
+
+    Falls back to rebuild_par when the run count does not match.
+    """
+    pars = shape.text_frame.paragraphs
+    flat = [r for p in pars for r in p.runs]
+    if len(flat) == len(texts):
+        for r, t in zip(flat, texts):
+            r.text = t
+        return
+    rebuild_par(pars[0], texts)
+
+
+def resize(shape, x=None, y=None, w=None, h=None):
+    if x is not None:
+        shape.left = Inches(x)
+    if y is not None:
+        shape.top = Inches(y)
+    if w is not None:
+        shape.width = Inches(w)
+    if h is not None:
+        shape.height = Inches(h)
+
+
+def add_rows(shape, n):
+    """Append n copies of the last table row (keeps cell formatting), grow the frame."""
+    tbl = shape.table._tbl
+    for _ in range(n):
+        trs = tbl.findall(qn("a:tr"))
+        trs[-1].addnext(deepcopy(trs[-1]))
+    shape.height = Emu(int(sum(r.height for r in shape.table.rows)))
+
+
+def set_rows_h(shape, h):
+    """Force every row of a table to the same height and re-sync the frame height."""
+    for r in shape.table.rows:
+        r.height = Inches(h)
+    shape.height = Emu(int(sum(r.height for r in shape.table.rows)))
+
+
+def stripe_rows(shape):
+    """Re-apply the deck's zebra fill after rows have been cloned."""
+    for i, row in enumerate(shape.table.rows):
+        if i == 0:
+            continue
+        want = "FFFFFF" if i % 2 else "F8FAFC"
+        for cell in row.cells:
+            tcPr = cell._tc.find(qn("a:tcPr"))
+            for old in list(tcPr):
+                if old.tag == qn("a:solidFill"):
+                    tcPr.remove(old)
+            sf = tcPr.makeelement(qn("a:solidFill"), {})
+            clr = sf.makeelement(qn("a:srgbClr"), {"val": want})
+            sf.append(clr)
+            tcPr.append(sf)
+
+
+def dup_shape(slide, shape):
+    """Deep-copy a shape into the same slide, giving it a fresh shape id."""
+    ids = [int(e.get("id")) for e in slide.shapes._spTree.iter()
+           if e.tag == qn("p:cNvPr") and e.get("id")]
+    nid = max(ids) + 1
+    el = deepcopy(shape._element)
+    slide.shapes._spTree.append(el)
+    cNvPr = el.find(".//" + qn("p:cNvPr"))
+    if cNvPr is not None:
+        cNvPr.set("id", str(nid))
+        cNvPr.set("name", f"{shape.name} {nid}")
+    for cand in slide.shapes:
+        if cand._element is el:
+            return cand
+    raise RuntimeError("dup_shape: clone not found")
+
+
+def set_font(shape, pt, bold=None, italic=None, color=None):
+    for par in shape.text_frame.paragraphs:
+        for r in par.runs:
+            r.font.size = Pt(pt)
+            if bold is not None:
+                r.font.bold = bold
+            if italic is not None:
+                r.font.italic = italic
+            if color:
+                r.font.color.rgb = RGBColor.from_string(color)
+
+
+def set_align(shape, algn):
+    for par in shape.text_frame.paragraphs:
+        par.alignment = algn
