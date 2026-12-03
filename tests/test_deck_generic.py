@@ -106,6 +106,15 @@ def main() -> int:
                                            ("Volvo", "EX90", "A282", "DC-DC"))]
         check("no-reference-identity", not leftovers, f"{leftovers[:4]}")
 
+        # zero EX90-specific content may survive anywhere (text + table cells).
+        # 'MOSFET' / 'DBC' are deliberate demo words, so ban only EX90 tokens.
+        ex90_tokens = ("173 kW", "127 kW", "380 kW", "Twin Motor", "AWD",
+                       "4.9 s", "7.25 g", "Samwha", "Eolane", "rear-axle",
+                       "A2822800174", "PPA-GF35", "AC44300", "8,570", "9,120")
+        leaks = [t.replace("\n", " | ")[:90]
+                 for t in texts if any(b in t for b in ex90_tokens)]
+        check("no-ex90-content", not leaks, f"{leaks[:4]}")
+
         # the demo identity must be visible
         check("shows-demo-car", "Demo EV" in joined)
         check("shows-demo-part", "OBC" in joined)
@@ -124,6 +133,30 @@ def main() -> int:
         # header overrides removed 'EX90' from the M/MAT table headers
         check("hdr-override-M", "Demo EV Teardown Implementation" in joined)
         check("hdr-override-MAT", "Demo EV Material Specification" in joined)
+
+        # slide 3 powertrain table (shape 29) is fully data-driven
+        s3t = list(prs.slides[2].shapes)[29]
+        cells = [s3t.table.cell(r, c).text
+                 for r in range(len(s3t.table.rows))
+                 for c in range(len(s3t.table.columns))]
+        check("slide3-powertrain-table",
+              all(x in cells for x in ("Drive Mode", "GT Std", "GT Performance",
+                                       "150 kW", "200 kW", "360 kW / 4.6 s")),
+              f"cells={cells}")
+
+        # slide 8 M-cards: the four description slots (51/55/59/63) and the
+        # four 'Industry Benchmark' label slots (52/56/60/64) are all filled
+        s8 = list(prs.slides[7].shapes)
+        m_desc_slots = [51, 55, 59, 63]
+        m_bench_lab_slots = [52, 56, 60, 64]
+        m_filled = [s8[i].text_frame.text.strip() for i in m_desc_slots]
+        m_bench = [s8[i].text_frame.text.strip() for i in m_bench_lab_slots]
+        check("m-cards-desc-filled",
+              all(t and not any(b in t for b in ex90_tokens) for t in m_filled),
+              f"m_desc={m_filled}")
+        check("m-cards-bench-labels",
+              all(t == "Industry Benchmark" for t in m_bench),
+              f"m_bench={m_bench}")
 
         # page footers renumbered to 12-page deck, in slide order
         footers = [(i, t) for i, _, t in slide_texts(prs)

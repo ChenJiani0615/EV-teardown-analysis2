@@ -20,6 +20,8 @@ slides   : dict[page, {"ops": [...]}]
       {"op":"resize", "shape":i, "x|y|w|h": expr}        numeric expr eval'd against the env
       {"op":"table",  "shape":i, "row_h":f, "rows":[[...]], "frame":{"shape":j,"pad":p}}
       {"op":"d_grid", "cards":[{title,desc,ctrl,badge,stat}, ...]}
+      {"op":"m_cards","cards":[{theme,title,subtitle,ex90_label,ex90_desc,
+                                bench_label,bench_desc,insight}, ...]}
       {"op":"explode_photo": true}                        (slide 5 photo slot)
     Template syntax in any text:  {{NAME}} or {{NAME:fmt}} (fmt = Python format spec,
     e.g. :,.2f for thousands + 2 decimals).
@@ -67,6 +69,21 @@ D_IDS = {
     "btxt":  [68 + 2 * i for i in range(9)],
     "stat":  [69 + 2 * i for i in range(9)],
 }
+
+# Slide 8 "M" comparison cards: 4 cards x 8 text slots, indices from the
+# reference geometry (vehicle-independent - they say WHERE, not WHAT).
+# Each card i (0..3):
+#   theme    38+i   "Discrete P0 Switches vs. Integrated Power Modules"
+#   title    42+2i  "M01 Power Stage"
+#   subtitle 43+2i  "12x A2822800174 (0.087 kg)"
+#   ex90_lab 50+4i  "EX90 Design"
+#   ex90_desc 51+4i "12x discrete moulded MOSFETs ..."
+#   bench_lab 52+4i "Industry Benchmark"
+#   bench_desc 53+4i "3x half-bridge DBC/AMB modules ..."
+#   insight  34+i   "Insight for Bosch: ..."
+M_THEME, M_TITLE, M_SUB = 38, 42, 43
+M_LAB, M_DESC = 50, 51
+M_INSIGHT = 34
 
 ROOT = Path(__file__).resolve().parents[1]
 REF = ROOT / "data" / "referance" / \
@@ -257,6 +274,33 @@ def do_d_grid(prs, page, op, env):
         set_align(shapes[ids["stat"][i]], PP_ALIGN.RIGHT)
 
 
+def do_m_cards(prs, page, op, env):
+    """Fill the 4x8 'M' comparison-card grid (slide 8 style).
+
+    Each card renders 8 slots: theme, title, subtitle, the two side-by-side
+    columns (e.g. 'EX90 Design' vs 'Industry Benchmark') with a label + a
+    description each, and a one-line insight.  Any slot omitted from the JSON
+    keeps the reference text (so a data file may override only what it owns).
+    """
+    slide = prs.slides[page - 1]
+    shapes = list(slide.shapes)
+    cards = op.get("cards", [])
+    for i, card in enumerate(cards):
+        slots = {
+            M_THEME + i:        card.get("theme"),
+            M_TITLE + 2 * i:    card.get("title"),
+            M_SUB + 2 * i:      card.get("subtitle"),
+            M_LAB + 4 * i:      card.get("ex90_label"),
+            M_DESC + 4 * i:     card.get("ex90_desc"),
+            M_LAB + 4 * i + 2:  card.get("bench_label"),
+            M_DESC + 4 * i + 2: card.get("bench_desc"),
+            M_INSIGHT + i:      card.get("insight"),
+        }
+        for idx, value in slots.items():
+            if value is not None:
+                set_text(shapes[idx], render(value, env))
+
+
 def _shape(prs, page: int, shape_no: int):
     return list(prs.slides[page - 1].shapes)[shape_no]
 
@@ -332,6 +376,8 @@ def main(argv=None):
                 do_table(prs, int(page), op, env)
             elif kind == "d_grid":
                 do_d_grid(prs, int(page), op, env)
+            elif kind == "m_cards":
+                do_m_cards(prs, int(page), op, env)
             else:
                 raise ValueError(f"unknown op on slide {page}: {kind}")
 

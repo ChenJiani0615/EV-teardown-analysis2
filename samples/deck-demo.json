@@ -40,7 +40,13 @@
     "M_PCB": 0.057, "M_PIPE": 0.011, "M_GASKET": 0.015, "M_GASKET2": 0.004,
     "M_PLUG": 0.014, "M_BREATHER": 0.002, "M_JUMPER": 0.025, "M_SPRING": 0.015,
     "M_CAP": 0.001, "M_INDUCTOR": 0.129, "M_FERRITE": 0.100, "M_FERRITE2": 0.096,
-    "REF_TOP_KG": 0.167, "REF_TOP_T": 1.3
+    "REF_TOP_KG": 0.167, "REF_TOP_T": 1.3,
+    "PWT_HDR1": "Drive Mode", "PWT_HDR2": "Front Motor", "PWT_HDR3": "Rear Motor",
+    "PWT_HDR4": "Total / 0-100",
+    "PWT_STD_TRIM": "GT Std", "PWT_STD_F": 150, "PWT_STD_R": 150,
+    "PWT_STD_TOT": "300 kW / 5.2 s",
+    "PWT_PERF_TRIM": "GT Performance", "PWT_PERF_F": 180, "PWT_PERF_R": 200,
+    "PWT_PERF_TOT": "360 kW / 4.6 s"
   },
   "derived": {
     "L1_SH": "round(L1 / S1 * 100, 1)",
@@ -135,7 +141,11 @@
         {"op": "text", "shape": 50, "text": "No part number in BOM (form not identifiable)"},
         {"op": "text", "shape": 52, "text": "{{TIM_QTY}}x Thermal Paste ({{TIM_KG}} kg) + 2x PA66-GF30 Pipes"},
         {"op": "text", "shape": 54, "text": "{{FERRITE_KG}} kg Ferrite (2 cores + in-cover insert)"},
-        {"op": "text", "shape": 56, "text": "2x PCBs (PCB 2: {{PCB2_KG}} kg / {{PCB2_ITF}} itf; PCB: {{M_PCB}} kg / 8 itf)"}
+        {"op": "text", "shape": 56, "text": "2x PCBs (PCB 2: {{PCB2_KG}} kg / {{PCB2_ITF}} itf; PCB: {{M_PCB}} kg / 8 itf)"},
+        {"op": "table", "shape": 29, "row_h": 0.32, "hdr": ["{{PWT_HDR1}}", "{{PWT_HDR2}}", "{{PWT_HDR3}}", "{{PWT_HDR4}}"], "rows": [
+          ["{{PWT_STD_TRIM}}", "{{PWT_STD_F}} kW", "{{PWT_STD_R}} kW", "{{PWT_STD_TOT}}"],
+          ["{{PWT_PERF_TRIM}}", "{{PWT_PERF_F}} kW", "{{PWT_PERF_R}} kW", "{{PWT_PERF_TOT}}"]
+        ]}
       ]
     },
     "4": {
@@ -293,34 +303,40 @@
       "ops": [
         {"op": "text", "shape": 25, "text": "{{FOOT}}"},
         {"op": "text", "shape": 33, "text": "Mechanical Comparison & Insights: Structure, Thermal & Board Split (M01-M04)"},
-        {"op": "text", "shape": 42, "text": "M01 Al Covers"},
-        {"op": "text", "shape": 43, "text": "{{COVERS}} kg | {{COVERS_SHARE}}% of mass"},
-        {"op": "text", "shape": 38, "text": "Two Deep Die-Cast Covers vs. Flat Stamped Cover"},
-        {"op": "text", "shape": 50, "text": "{{SHORT_CAR}} Design"},
-        {"op": "text", "shape": 52, "text": "2x {{ALLOY}} die-cast covers: Top {{TOP_KG}} kg (deepest point of the stack) + Bottom {{BOTTOM_KG}} kg, both machined after casting."},
-        {"op": "text", "shape": 53, "text": "Deep structural die-cast housing + flat {{REF_TOP_T}} mm stamped Al cover, as used on the reference unit's {{REF_TOP_KG}} kg top cover."},
-        {"op": "text", "shape": 34, "text": "Insight: the covers are {{COVERS_SHARE}}% of mass AND the cost body - weight-reduction priority #1 is the {{BOTTOM_KG}} kg bottom cover."},
-        {"op": "text", "shape": 44, "text": "M02 Embedded Ferrite"},
-        {"op": "text", "shape": 45, "text": "{{FERRITE_KG}} kg metered"},
-        {"op": "text", "shape": 39, "text": "Ferrite Cast Into the Cover vs. Separate Shield"},
-        {"op": "text", "shape": 54, "text": "{{SHORT_CAR}} Design"},
-        {"op": "text", "shape": 55, "text": "Ferrite appears in three places: two separate core SKUs ({{M_FERRITE}} / {{M_FERRITE2}} kg) plus an insert sitting in the bottom cover - {{FERRITE_KG}} kg metered in total."},
-        {"op": "text", "shape": 57, "text": "Standalone snap/clip ferrite core plus a separate Al shield wall, so the core can be re-sourced and recycled independently."},
-        {"op": "text", "shape": 35, "text": "Insight: one part fewer and shield continuity by casting - but the insert process cost and mixed-scrap recycling are unresolved."},
-        {"op": "text", "shape": 46, "text": "M03 Power Stage"},
-        {"op": "text", "shape": 47, "text": "No part number"},
-        {"op": "text", "shape": 40, "text": "Unlocated Power Stage vs. Baseplate Module"},
-        {"op": "text", "shape": 58, "text": "{{SHORT_CAR}} Design"},
-        {"op": "text", "shape": 59, "text": "No MOSFET, module or cold-plate part number exists in the BOM. {{TIM_KG}} kg of thermal paste x{{TIM_QTY}} is the only evidence that a heat source exists."},
-        {"op": "text", "shape": 61, "text": "3x half-bridge DBC/AMB modules on a pin-fin baseplate, or 1 module on an Al cold plate with a 50-100 um TIM layer."},
-        {"op": "text", "shape": 36, "text": "Insight: the largest evidence gap in the whole teardown - locate the paste points and the device list before any power-stage should-cost is attempted."},
-        {"op": "text", "shape": 48, "text": "M04 Two-Board Split"},
-        {"op": "text", "shape": 49, "text": "{{PCB2_ITF}} + 8 interfaces"},
-        {"op": "text", "shape": 41, "text": "Two-Board Split vs. Single Control/Drive PCB"},
-        {"op": "text", "shape": 62, "text": "{{SHORT_CAR}} Design"},
-        {"op": "text", "shape": 63, "text": "PCB 2 is a 280 x 240 x 37.3 mm board with {{PCB2_ITF}} interfaces; PCB is a small {{M_PCB}} kg board with 8. Each interface is one assembly action and one test point."},
-        {"op": "text", "shape": 65, "text": "1x control/drive PCB with the sensor integrated on board - the reference unit needs 4 PCBs, so 2 is already lean for this power class."},
-        {"op": "text", "shape": 37, "text": "Insight: interface count is the under-rated cost item - {{PCB2_ITF}} points on one board is a torque-sequence and flatness problem, not a BOM problem."}
+        {"op": "m_cards", "cards": [
+          {"theme": "Two Deep Die-Cast Covers vs. Flat Stamped Cover",
+           "title": "M01 Al Covers",
+           "subtitle": "{{COVERS}} kg | {{COVERS_SHARE}}% of mass",
+           "ex90_label": "{{SHORT_CAR}} Design",
+           "ex90_desc": "2x {{ALLOY}} die-cast covers: Top {{TOP_KG}} kg (deepest point of the stack) + Bottom {{BOTTOM_KG}} kg, both machined after casting.",
+           "bench_label": "Industry Benchmark",
+           "bench_desc": "Deep structural die-cast housing + flat {{REF_TOP_T}} mm stamped Al cover, as used on the reference unit's {{REF_TOP_KG}} kg top cover.",
+           "insight": "Insight: the covers are {{COVERS_SHARE}}% of mass AND the cost body - weight-reduction priority #1 is the {{BOTTOM_KG}} kg bottom cover."},
+          {"theme": "Ferrite Cast Into the Cover vs. Separate Shield",
+           "title": "M02 Embedded Ferrite",
+           "subtitle": "{{FERRITE_KG}} kg metered",
+           "ex90_label": "{{SHORT_CAR}} Design",
+           "ex90_desc": "Ferrite appears in three places: two separate core SKUs ({{M_FERRITE}} / {{M_FERRITE2}} kg) plus an insert sitting in the bottom cover - {{FERRITE_KG}} kg metered in total.",
+           "bench_label": "Industry Benchmark",
+           "bench_desc": "Standalone snap/clip ferrite core plus a separate Al shield wall, so the core can be re-sourced and recycled independently.",
+           "insight": "Insight: one part fewer and shield continuity by casting - but the insert process cost and mixed-scrap recycling are unresolved."},
+          {"theme": "Unlocated Power Stage vs. Baseplate Module",
+           "title": "M03 Power Stage",
+           "subtitle": "No part number",
+           "ex90_label": "{{SHORT_CAR}} Design",
+           "ex90_desc": "No MOSFET, module or cold-plate part number exists in the BOM. {{TIM_KG}} kg of thermal paste x{{TIM_QTY}} is the only evidence that a heat source exists.",
+           "bench_label": "Industry Benchmark",
+           "bench_desc": "3x half-bridge DBC/AMB modules on a pin-fin baseplate, or 1 module on an Al cold plate with a 50-100 um TIM layer.",
+           "insight": "Insight: the largest evidence gap in the whole teardown - locate the paste points and the device list before any power-stage should-cost is attempted."},
+          {"theme": "Two-Board Split vs. Single Control/Drive PCB",
+           "title": "M04 Two-Board Split",
+           "subtitle": "{{PCB2_ITF}} + 8 interfaces",
+           "ex90_label": "{{SHORT_CAR}} Design",
+           "ex90_desc": "PCB 2 is a 280 x 240 x 37.3 mm board with {{PCB2_ITF}} interfaces; PCB is a small {{M_PCB}} kg board with 8. Each interface is one assembly action and one test point.",
+           "bench_label": "Industry Benchmark",
+           "bench_desc": "1x control/drive PCB with the sensor integrated on board - the reference unit needs 4 PCBs, so 2 is already lean for this power class.",
+           "insight": "Insight: interface count is the under-rated cost item - {{PCB2_ITF}} points on one board is a torque-sequence and flatness problem, not a BOM problem."}
+        ]}
       ]
     },
     "9": {
