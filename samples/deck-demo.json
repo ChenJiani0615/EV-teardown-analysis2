@@ -344,7 +344,7 @@
         {"op": "text", "shape": 9, "text": "{{FOOT}}"},
         {"op": "text", "shape": 17, "text": "Mechanical Comparison & Insights: Cooling, HV & Sealing (M05-M09)"},
         {"op": "table", "shape": 18, "row_h": 0.60, "frame": {"shape": 2, "pad": 0.021},
-         "hdr": ["Subsystem", "Demo EV Teardown Implementation", "Mainstream Benchmark", "Engineering & Cost Takeaway"],
+         "hdr": ["Subsystem", "{{CAR}} Teardown Implementation", "Mainstream Benchmark", "Engineering & Cost Takeaway"],
          "rows": [
           ["M05 Cooling Loop",
            "2x PA66-GF30 plastic coolant pipes ({{M_PIPE}} kg each) + 2 O-rings + 2x M5x12.1 each. No cold plate, no water jacket, no coolant P/N in the BOM.",
@@ -381,7 +381,7 @@
         {"op": "text", "shape": 7, "text": "{{FOOT}}"},
         {"op": "text", "shape": 15, "text": "Material Application Comparison & Insights (MAT01-MAT08)"},
         {"op": "table", "shape": 16, "row_h": 0.4926, "frame": {"shape": 2, "pad": 0.021},
-         "hdr": ["ID & Domain", "Demo EV Material Specification", "Industry Benchmark", "Selection Rationale & DtC Optimization"],
+         "hdr": ["ID & Domain", "{{CAR}} Material Specification", "Industry Benchmark", "Selection Rationale & DtC Optimization"],
          "rows": [
           ["MAT01 Al Alloy", "{{ALLOY}} only ({{COVERS}} kg, {{COVERS_SHARE}}% of mass) in two die-cast covers.",
            "EN AC-46000 (AlSi9Cu3) or ADC12/A380 for non-structural covers.",
