@@ -17,13 +17,13 @@
 
 # 放行：sample 演示目录（脱敏样例：照片 + 工作簿 + PPT）
 !/samples/
-# deck 生成器硬编码了 EX90 实测成本数字与照片路径，属分析产物，不上传
+# deck 生成器（EX90 实测数字 + 照片路径，仓库为 private，团队内分发可接受）
+# 放行 build_dcdc_deck_from_ref.py / build_inverter_deck_v1x.py（现役生成器）；
+# 旧的 _en.py 变体已废弃，仍不上传
 /tools/build_inverter_deck_en.py
-/tools/build_dcdc_deck_from_ref.py
-/tools/build_inverter_deck_v1x.py
 /tools/build_dcdc_deck_en.py
-# test_deck_identity 依赖上面的 deck 生成器（subprocess 调用），一并排除
-/tests/test_deck_identity.py
+# test_deck_identity 依赖上面的 deck 生成器（subprocess 调用），已随生成器放行
+# /tests/test_deck_identity.py
 
 # 放行：测试（fixtures 是脱敏演示数据）
 !/tests/
