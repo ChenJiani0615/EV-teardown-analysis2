@@ -4,11 +4,11 @@
 
 为什么要有这个模块（一次真实的回归）
 ====================================
-v1 `build_should_cost_workbook.py` 用**件名 + 材料牌号**推断 Function/Category 与工艺路由，
-因此只给一份叶件清单 CSV 就能建出完整的 3-ProcessCost（实测：EX90 后逆变器 53/53 叶件全部
-解析成功，22 外购 / 31 自制，10 条不同路由）。
+用**件名 + 材料牌号**推断 Function/Category 与工艺路由，因此只给一份叶件清单 CSV
+就能建出完整的 3-ProcessCost（实测：EX90 后逆变器 53/53 叶件全部解析成功，
+22 外购 / 31 自制，10 条不同路由）。
 
-v2 `build_should_cost_workbook_v2.py` 把这套推断**换成了读外购件属性表**：
+但如果把这套推断**换成"必须读外购件属性表"**：
     route_key = OBJECT_ROUTE.get(at.get("object", ""))
     bottomup  = bool(at.get("bottomup")) and route_key is not None
 外购件属性表（`*-purchased-attributes.csv`）是 DC-DC 项目专有的交付物，逆变器项目**没有**。
@@ -16,8 +16,8 @@ v2 `build_should_cost_workbook_v2.py` 把这套推断**换成了读外购件属�
 4-Summary 退化成"仅自制件下限"，2-BOM 的 Route 列全部写成"不建工艺（按取证价采购）"。
 
 实测对照（同一份 53 行逆变器叶件）：
-    v1 件名推断        : 53/53 命中路由
-    v2 attrs 查表      :  0/53 命中路由
+    件名推断        : 53/53 命中路由
+    attrs 查表      :  0/53 命中路由
 
 结论：**通用性在旧代码里，是在新代码里被弄丢的。** 这不是"DC-DC 与逆变器的产品差别"，
 而是"把证据输入当成了必要条件"。属性表应当只做**增强**（提供九类材料分层、更精确的
@@ -39,8 +39,8 @@ v2 `build_should_cost_workbook_v2.py` 把这套推断**换成了读外购件属�
 的费率键（RATE_*）都是**入参**，由生成器从 `1-Assumptions` 与 `--product` 传入。
 新增产品若命中不了任何规则，应当落到第 3 级并被看见，而不是被硬编码成某个产品的默认值。
 
-（历史坑：v2 的 `function_category(..., prefix="DCDC")` 把 DC-DC 当成了默认值，
-逆变器 53 个叶件在没有 attrs 时全部被打上 DCDC 前缀。）
+（历史坑：`function_category(..., prefix="DCDC")` 把 DC-DC 当成了默认值，
+逆变器 53 个叶件在没有 attrs 时全部被打上 DCDC 前缀。前缀必须由 `--product` 推导。）
 """
 from __future__ import annotations
 

@@ -127,7 +127,7 @@
 
 **换对象 = 重跑分析 + 重写正文，不是只换身份文案**：生成器只换身份文案（封面/页脚/车型参数块），
 **不会自动重写 benchmark 结论**。一旦 `--car`/`--part` 与参考稿不同，必须先对**本次对象**重新跑一遍
-benchmark（模式 A 四表）与 should-cost（模式 B），把新结果写进 slides 2/3/8/9/12
+benchmark（四表路径）与 should-cost（Should-Cost 路径），把新结果写进 slides 2/3/8/9/12
 （版本号、件数、质量、S1/L1/L2、功能拆分、洞察结论全部换成本次对象实测值），再生成 PPT。
 生成器打印的 `WARN identity differs from the reference product` 是**兜底闸门**，不是替代动作——
 它只说明“版式对但正文仍是参考产品的拆解结论”（例如 DC-DC 的“无冷板/无功率级件号”），

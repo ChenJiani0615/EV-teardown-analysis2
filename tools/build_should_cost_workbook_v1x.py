@@ -2,17 +2,18 @@
 # -*- coding: utf-8 -*-
 """Should-Cost 工作簿生成器 —— **v1x**（PPC = MAT + VA，逐件 M1–M5 计价）。
 
-与 `build_should_cost_workbook_v2.py` 的关系：两者并存，**互不改动**。本文件按
-`ev-teardown-benchmark/SKILL.md` 的「二、Should-Cost 核算（模式 B）」Step 10 重建。
+**本文件是仓库内唯一的正式成本生成器。** 规则权威定义见
+`.github/skills/ev-teardown-benchmark/SKILL.md` 的「Should-Cost」节与
+`references/workbook-spec.md`，此处不重复，只记实现要点。
 
-| 项 | v2（旧） | v1x（本文件） |
-|---|---|---|
-| 价格标签 | `Price Class A–E` + `Price Status` 八类 + `3a/3b/3c` | **`Price Method` M1–M5** |
-| 计入判定 | 无 | **`Counted In Total` / `Counted Amount` 两列** |
-| 区间 | `Price Base` 一个数 | **`Unit Price(=Base)` + `Price Low` + `Price High` 并存** |
-| 汇总 | 全部行相加 | **只对 `Counted Amount` 求和** |
-| 结论 | 无 | **`4-Summary` 首行结论句 + 已锚定/全口径双数** |
-| 导出 | 无 | **`PPT_EXPORT` 固定块带 `completeness`** |
+| 项 | 做法 |
+|---|---|
+| 价格标签 | **`Price Method` M1–M5** |
+| 计入判定 | **`Counted In Total` / `Counted Amount` 两列** |
+| 区间 | **`Unit Price(=Base)` + `Price Low` + `Price High` 并存** |
+| 汇总 | **只对 `Counted Amount` 求和** |
+| 结论 | **`4-Summary` 首行结论句 + 已锚定/全口径双数** |
+| 导出 | **`PPT_EXPORT` 固定块带 `completeness`** |
 
 三条口径决定（写在这里，避免读者自己猜）
 =====================================

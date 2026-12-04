@@ -12,17 +12,17 @@
 ev-teardown-analysis/
 ├── README.md / README.en.md
 ├── .github/skills/
-│   ├── ev-teardown-benchmark/         # 清单核查、工程四表与逐件 Should-Cost
-│   │   ├── SKILL.md                   # 主流程（入口）
-│   │   ├── references/                # 输出模板、证据规则、件号映射、表面特征矩阵、机理库、基准来源、架构发现
-│   │   └── scripts/                   # part_table_check.py 清单自检 / surface_scan.py 表面特征扫描
-│   └── should-cost-engineering/       # Should-Cost 核算（7 表工作簿，活公式）
-│       ├── SKILL.md
-│       └── references/                # 工作簿规格、工艺成本模型
+│   └── ev-teardown-benchmark/         # 唯一 Skill：清单核查、工程四表与逐件 Should-Cost
+│       ├── SKILL.md                   # 主流程（入口，含 Should-Cost 路径）
+│       ├── references/                # 输出模板、证据规则、件号映射、表面特征矩阵、机理库、基准来源、架构发现、工作簿规格、工艺成本模型
+│       ├── scripts/                   # part_table_check.py 清单自检 / surface_scan.py 表面特征扫描 / benchmark_basis_check.py 四表门禁
+│       └── targets/                   # 对标样本登记
 ├── docs/                              # 大白话安装使用说明
 ├── tests/                             # 脚本测试（fixtures 为脱敏演示数据）
 └── tools/                             # 通用工具（工作簿生成、清单展开、报告导出、CS 记录解析等）
 ```
+
+> Benchmark 与 Should-Cost 由**同一个 Skill** 执行，只是走不同路径；两份规则不重复定义。Should-Cost 唯一正式执行路径为 `tools/build_should_cost_workbook_v1x.py` + `data/benchmark/benchmark-price-catalog-v1x.csv`。
 
 > `samples/` 含演示数据；分析新产品时提供对应清单与照片，勿把演示数据当作本项目证据。
 
@@ -44,7 +44,7 @@ cp -R .github/skills/ev-teardown-benchmark ~/.copilot/skills/
 
 > Skill 只能在 `.github/skills/`、`.agents/skills/`、`.claude/skills/` 或 `~/.copilot/skills/` 等位置被发现；用户级 prompts 目录不承载 skill。
 
-> ⚠️ **模式 B（Should-Cost）依赖仓库根目录**：上面的 `Copy-Item` 只装了 skill 目录本身。模式 B 的生成器与价格目录在仓库根的 `tools/` 和 `data/benchmark/` 下（SKILL.md 里写的是 `python tools/build_should_cost_workbook_v1x.py ...`，相对仓库根）。只把 skill 目录拷到个人环境时，模式 A 可用，模式 B 跑不起来。**要完整使用两种模式，请直接 clone 整个仓库并在仓库根目录运行**，不要只拷贝 skill 子目录。
+> ⚠️ **Should-Cost 路径依赖仓库根目录**：上面的 `Copy-Item` 只装了 skill 目录本身。逐件成本模型（同一 Skill 的另一条路径，不是第二个 Skill）的生成器与价格目录在仓库根的 `tools/` 和 `data/benchmark/` 下（SKILL.md 里写的是 `python tools/build_should_cost_workbook_v1x.py ...`，相对仓库根）。只把 skill 目录拷到个人环境时，四表路径可用，成本模型跑不起来。**要完整使用两条路径，请直接 clone 整个仓库并在仓库根目录运行**，不要只拷贝 skill 子目录。
 
 > 📖 **不想读术语？** 看大白话版安装使用说明：`docs/安装使用-大白话.md`
 

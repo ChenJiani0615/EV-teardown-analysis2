@@ -37,8 +37,9 @@ FIX = ROOT / "tests" / "fixtures"
 LEAVES = FIX / "m1m5-demo-leaves.csv"
 ATTRS = FIX / "m1m5-demo-attributes.csv"
 PRICES = FIX / "m1m5-demo-prices.csv"
+OPPS = FIX / "m1m5-demo-opps.csv"
 
-for p in (GEN, CATALOG, LEAVES, ATTRS, PRICES):
+for p in (GEN, CATALOG, LEAVES, ATTRS, PRICES, OPPS):
     if not p.exists():
         raise SystemExit(f"缺文件：{p}")
 
@@ -383,12 +384,29 @@ def main() -> int:
     expect(h_j2["fit"] == "取证",
            f"[J] 有采购数量时应是普通取证价，实际 {h_j2['fit']!r}")
 
+    # ================================================ G 降本机会表（HG / 归属列 / 净潜力）
+    # ★ 这组断言原在 V1 专属测试 test_should_cost_rules.py 里；V1 生成器退役后
+    #   规则本身仍在 v1x（5-Opportunities + load_opps），故按 v1x 口径重写，不放宽。
+    opps = bscw.load_opps(OPPS)
+    expect(len(opps) == 4, f"[G] 机会表应读入 4 条，实际 {len(opps)}")
+    # 外部条目的可信度不得由 CSV 带进 Verified / HV 档
+    expect(all(o["conf"] == "Hypothetical" for o in opps),
+           f"[G] 外部条目一律 Hypothetical，实际 {[o['conf'] for o in opps]}")
+    expect(all(o["status"] == "Hypothetical Opportunity" for o in opps),
+           f"[G] 外部条目状态不得由 CSV 指定，实际 {[o['status'] for o in opps]}")
+    # HG 缺省必须是 HG0，且不能把 HG4/HG5 混进价格状态
+    expect(all(re.fullmatch(r"HG[0-5]", o["hg"]) for o in opps),
+           f"[G] HG 必须落在 HG0–HG5，实际 {[o['hg'] for o in opps]}")
+    expect(bscw.load_opps(None) == [] and bscw.load_opps(FIX / "不存在.csv") == [],
+           "[G] 缺机会表必须返回空表，不得编造降本次目")
+
     # ================================================ 生成工作簿
     with tempfile.TemporaryDirectory() as td:
         out = Path(td) / "m1m5.xlsx"
         proc = subprocess.run(
             [sys.executable, str(GEN), "--bom", str(LEAVES), "--attrs", str(ATTRS),
              "--prices", str(PRICES), "--catalog", str(CATALOG),
+             "--opps", str(OPPS),
              "--product", "EX90 rear inverter", "--out", str(out)],
             capture_output=True, text=True, encoding="utf-8", errors="replace")
         expect(proc.returncode == 0,
@@ -640,6 +658,45 @@ def main() -> int:
         expect(k_row and all(str(ws6.cell(row=rr, column=c).value or "").startswith("=")
                              for rr in k_row for c in (3, 4, 5)),
                "[F] VA 比例 k 的 Low/Base/High 必须引用已计算的 L2 VA")
+
+        # ------------------------------------------------ G 5-Opportunities 表
+        ws5 = wb["5-Opportunities"]
+        h5 = [ws5.cell(row=4, column=c).value for c in range(1, 23)]
+        for col in ("MAT Impact", "VA Impact", "Tooling Impact",
+                    "降本机制", "防重复计数组", "HG", "证据可信度"):
+            expect(col in h5, f"[G] 5-Opportunities 表头缺列：{col}")
+        i5 = {h: i + 1 for i, h in enumerate(h5) if h}
+        body5 = []
+        rr = 5
+        while ws5.cell(row=rr, column=i5["ID"]).value:
+            body5.append({k: ws5.cell(row=rr, column=c).value
+                          for k, c in i5.items()})
+            rr += 1
+        expect(len(body5) == 4,
+               f"[G] 机会表应写入 4 条（--opps 生效），实际 {len(body5)}")
+        # 归属列语义：值必须与列名一致；MAT 与 VA 是同一成本项目，
+        # 不得同时归属（否则同一笔节省被计两次）；Tooling 是独立的 CapEx 轴，可与 MAT 并存。
+        for row in body5:
+            expect(row["MAT Impact"] in (None, "", "无", "MAT"),
+                   f"[G] MAT Impact 只接受 MAT/无/空，实际 {row['MAT Impact']!r}")
+            expect(row["VA Impact"] in (None, "", "无", "VA"),
+                   f"[G] VA Impact 只接受 VA/无/空，实际 {row['VA Impact']!r}")
+            expect(row["Tooling Impact"] in (None, "", "无", "Tooling"),
+                   f"[G] Tooling Impact 只接受 Tooling/无/空，实际 {row['Tooling Impact']!r}")
+            expect(not (row["MAT Impact"] == "MAT" and row["VA Impact"] == "VA"),
+                   f"[G] {row['ID']} 不得同时归属 MAT 与 VA（同一成本项目只计一次）")
+        # 净潜力必须由毛 − Effort 计算，不得由 CSV 直给
+        for row in body5:
+            f_ = str(row["净潜力 (CNY/pc)"] or "")
+            expect(f_.startswith("=") and "ISNUMBER" in f_,
+                   f"[G] {row['ID']} 净潜力必须是 IF(ISNUMBER…毛−Effort) 公式，实际 {f_[:70]!r}")
+        # 证据可信度列不得把 CSV 里的 Verified 带进来
+        expect(all(r["证据可信度"] == "Hypothetical" for r in body5),
+               f"[G] 外部机会证据可信度必须 Hypothetical，实际 "
+               f"{sorted({str(r['证据可信度']) for r in body5})}")
+        hg5 = [str(r["HG"]) for r in body5]
+        expect(all(re.fullmatch(r"HG[0-5]", h) for h in hg5),
+               f"[G] HG 必须全在 HG0–HG5，实际 {hg5}")
 
     # ---------------------------------------------------------- 汇总
     for f in failures:

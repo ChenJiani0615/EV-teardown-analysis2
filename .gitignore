@@ -50,7 +50,6 @@
 /data/*
 !/data/benchmark/
 /data/benchmark/*
-!/data/benchmark/benchmark-price-catalog.csv
 !/data/benchmark/benchmark-price-catalog-v1x.csv
 
 # 放行：参考 PPT（pptx 形态的格式参照稿，SKILL.md 与 ppt-template.md 引用）

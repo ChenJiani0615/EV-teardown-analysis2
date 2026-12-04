@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Should-Cost 工作簿生成器的**产品无关性**回归测试（仅标准库 + openpyxl）。
+"""Should-Cost 工作簿生成器（v1x）的**产品无关性**回归测试（仅标准库 + openpyxl）。
 
-**为什么需要这个文件**：`tools/build_should_cost_workbook_v2.py` 曾经把 DC-DC 的
-三个事实写死进了"通用工具"：
+**为什么需要这个文件**：已废弃的 v2 生成器曾经把 DC-DC 的三个事实写死进了"通用工具"：
 
 1. `function_category(..., prefix="DCDC")` —— 功能域前缀默认 DCDC，逆变器 53 个叶件
    全被标成 `DCDC/…`；
@@ -10,9 +9,15 @@
    于是 bottom-up 全为 0，`4-Summary` 直接塌掉；
 3. 文档串断言"BOM 21 个叶件全部外购"。
 
-修复后三条都变成**三级降级**（有证据精确路由 → 件名推断 → 显式 Unknown），
-产品名只影响 `Function` 前缀。本文件断言的是这些**不变量**，不是快照：
-快照只能告诉你"输出变了"，测不出"换一个总成就不工作了"。
+v1x 继承并保持这些修复：分类与工艺路由走 `tools/domain_classify.py` 的**三级降级**
+（有证据精确路由 → 件名推断 → 显式 Unknown），产品名只影响 `Function` 前缀。
+本文件断言的是这些**不变量**，不是快照：快照只能告诉你"输出变了"，测不出
+"换一个总成就不工作了"。
+
+**口径变更（v1x）**：v2 用 `Bottom-up Model (Y/N)` 列标记"是否建了工艺模型"；
+v1x 的 28 列 `2-BOM` 没有这一列，改用 `Make/Buy = Make` + `Cost Bucket = MAT-自制并入`
+表达同一件事，工艺正文落在 `3-ProcessCost`。因此下方用"Make 行 ↔ 3-ProcessCost
+件号覆盖"这一对等价断言取代原来的 `Bottom-up = Y` 断言，**断言强度不降低**。
 
 | 断言 | 来源故障 |
 |---|---|
@@ -20,11 +25,11 @@
 | 换产品名只改前缀，其余分类逐条不变 | 前缀硬编码 DCDC |
 | 逆变器叶件 100% 有非空工序推断 | attrs 缺失 → 0 命中 |
 | 件名主体优先：`Gasket, … Power Module` 不得进功率级 | 整串匹配让父件上下文盖掉部件类型 |
-| `is_buy()` 命中的件永不 `Bottom-up = Y` | PCB/MOSFET 被当成冲压建模 |
-| `Part Type = Standard` 永不 `Bottom-up = Y` | 紧固件被套"装配"模板 |
-| 只给 `--bom` 也能跑出 ≥1 个 bottom-up 行与完整 3-ProcessCost | 无 attrs 时汇总塌掉 |
+| `is_buy()` 命中的件永不进 3-ProcessCost | PCB/MOSFET 被当成冲压建模 |
+| 标准件永不进 3-ProcessCost | 紧固件被套"装配"模板 |
+| 只给 `--bom` 也能跑出 ≥1 个 Make 行与完整 3-ProcessCost | 无 attrs 时汇总塌掉 |
 | 生成器 2-BOM 列数与 `make_cols()` 一致 | 文档滞后两代（30 vs 43 列） |
-| 每件 `Supplier Process` 只取其最后一道工序 | 缺 `Is Last Step` → 工序费重复累计 |
+| 每件只取其最后一道工序标 `Is Last Step = Y` | 缺该标记 → 工序费重复累计 |
 
 运行：`py -3 -X utf8 tests/test_workbook_generic.py`
 """
@@ -50,7 +55,14 @@ from domain_classify import (  # noqa: E402
     route_strength,
 )
 
-GENERATOR = TOOLS / "build_should_cost_workbook_v2.py"
+GENERATOR = TOOLS / "build_should_cost_workbook_v1x.py"
+sys.path.insert(0, str(TOOLS))
+import build_should_cost_workbook_v1x as gen_v1x  # noqa: E402
+
+# v1x 的 2-BOM 列数单一真源（与生成器 make_cols(BOM_SPEC) 同源）
+BOM_COLS = len(gen_v1x.BOM_SPEC)
+PROC_COLS = len(gen_v1x.PROC_SPEC)
+
 DCDC_LEAVES = ROOT / "data" / "ex90-ultra-DCDC" / "derived" / "dcdc-leaves-v3.csv"
 DCDC_ATTRS = ROOT / "data" / "ex90-ultra-DCDC" / "derived" / "dcdc-purchased-attributes-v3.csv"
 DCDC_PRICES = ROOT / "data" / "ex90-ultra-DCDC" / "derived" / "dcdc-price-evidence-v6.csv"
@@ -222,55 +234,75 @@ def main() -> int:
         expect(weak < tot,
                f"[{tag}] 全部 {tot} 个叶件都只判到装配级 —— 推断规则对该产品无效")
 
-    # ---------- 不变量 7：生成器只给 --bom 也要有 bottom-up 与工序表 ----------
+    # ---------- 不变量 7：生成器只给 --bom 也要有自制件工艺行与工序表 ----------
     expect(INV_LEAVES.exists(), f"缺逆变器叶件清单：{INV_LEAVES}")
     tmpdir = Path(tempfile.mkdtemp(prefix="wbtest_"))
     inv_only = tmpdir / "inv_bom_only.xlsx"
     out = run_generator(INV_LEAVES, inv_only, "Rear Inverter")
     hdr, rows = rows_of(inv_only, "2-BOM")
-    bu = [r for r in rows if str(r.get("Bottom-up Model (Y/N)") or "").upper() == "Y"]
+    make = [r for r in rows if str(r.get("Make/Buy") or "") == "Make"]
     expect(len(rows) > 0, "无 attrs 时 2-BOM 为空 —— 降级链没有生效")
-    expect(len(bu) > 0, "无 attrs 时 bottom-up 行数为 0 —— attrs 依赖没被解除")
-    expect(len(bu) < len(rows),
-           f"无 attrs 时全部 {len(rows)} 行都建了工艺模型 —— 外购件/标准件门控失效")
+    expect(len(make) > 0, "无 attrs 时 Make 行数为 0 —— attrs 依赖没被解除")
+    expect(len(make) < len(rows),
+           f"无 attrs 时全部 {len(rows)} 行都判成自制 —— 外购件/标准件门控失效")
     prefixes = {str(r.get("Function") or "") for r in rows}
     expect("INV" in prefixes,
            f"仅给 --bom 时电气功能域前缀未跟随产品，实际前缀={sorted(prefixes)}")
     expect("DCDC" not in prefixes, f"逆变器工作簿里出现 DCDC 前缀：{sorted(prefixes)}")
-    expect("Rear Inverter" in out, "生成器输出未回显产品名，无法确认前缀推导源")
+
+    # 产品名的落点：v1x 把产品名写进 1-Assumptions 标题（stdout 只回 JSON 摘要）
+    import openpyxl
+    ws1 = openpyxl.load_workbook(inv_only)["1-Assumptions"]
+    title = str(ws1.cell(row=1, column=1).value or "")
+    expect("Rear Inverter" in title,
+           f"1-Assumptions 标题未回显产品名，无法确认前缀推导源：{title!r}")
 
     _ph, p3 = rows_of(inv_only, "3-ProcessCost")
     expect(len(p3) > 0, "无 attrs 时 3-ProcessCost 为空 —— 汇总会塌掉")
-    covered = {str(r.get("Part No") or "") for r in p3}
-    bu_parts = {str(r.get("Part No") or "") for r in bu}
-    expect(covered == bu_parts,
-           f"3-ProcessCost 覆盖件号与 bottom-up 件号不一致："
-           f"表内多出 {sorted(covered - bu_parts)[:3]}，缺少 {sorted(bu_parts - covered)[:3]}")
-    last_flags = [r for r in p3 if str(r.get("Is Last Step (Y/N)") or "").upper() == "Y"]
-    expect(len(last_flags) == len(bu_parts),
-           f"标 Is Last Step=Y 的工序 {len(last_flags)} 条 ≠ bottom-up 件数 {len(bu_parts)}"
+    # v1x 的 3-ProcessCost 尾部有 5 行小计（分块 / PDC / PDC+PDOH+PAC / MOH / 合计），
+    # 它们没有 Step 序号，须先剔除才能与 2-BOM 件号对齐
+    step_rows = [r for r in p3 if str(r.get("Step") or "").isdigit()]
+    covered = {str(r.get("Part No") or "") for r in step_rows}
+    make_parts = {str(r.get("Part No") or "") for r in make}
+    expect(covered == make_parts,
+           f"3-ProcessCost 覆盖件号与 Make 件号不一致："
+           f"表内多出 {sorted(covered - make_parts)[:3]}，缺少 {sorted(make_parts - covered)[:3]}")
+    last_flags = [r for r in step_rows if str(r.get("Is Last Step (Y/N)") or "").upper() == "Y"]
+    expect(len(last_flags) == len(make_parts),
+           f"标 Is Last Step=Y 的工序 {len(last_flags)} 条 ≠ Make 件数 {len(make_parts)}"
            " —— 同一件的工序会被连加多遍")
+    # 每个 Make 件必须有且仅有一条末道工序
+    per_part: dict[str, int] = {}
+    for r in last_flags:
+        per_part[str(r.get("Part No"))] = per_part.get(str(r.get("Part No")), 0) + 1
+    dup = {k: v for k, v in per_part.items() if v != 1}
+    expect(not dup, f"存在多条（或零条）末道工序的件号：{dup}")
 
-    # ---------- 不变量 8：外购件/标准件永不 bottom-up ----------
-    bad_buy = [r.get("Part No") for r in bu if is_buy(str(r.get("Name") or ""))]
+    # ---------- 不变量 8：外购件/标准件永不建工艺模型 ----------
+    bad_buy = [r.get("Part No") for r in make if is_buy(str(r.get("Name") or ""))]
     expect(not bad_buy, f"外购件被建了工艺模型：{bad_buy}")
 
-    # ---------- 不变量 9：完整输入下标准件也不 bottom-up，且列数正确 ----------
+    # ---------- 不变量 9：完整输入下外购件也不建工艺模型，且列数正确 ----------
     if DCDC_LEAVES.exists() and DCDC_ATTRS.exists() and DCDC_PRICES.exists():
         full = tmpdir / "dcdc_full.xlsx"
         run_generator(DCDC_LEAVES, full, "EX90 DC-DC Converter",
                       DCDC_ATTRS, DCDC_PRICES)
         h2, rows2 = rows_of(full, "2-BOM")
-        expect(len(h2) == 43, f"2-BOM 列数 {len(h2)} ≠ 43（workbook-spec 已同步为 43）")
-        bu2 = [r for r in rows2 if str(r.get("Bottom-up Model (Y/N)") or "").upper() == "Y"]
-        std_bu = [r.get("Part No") for r in bu2 if is_buy(str(r.get("Name") or ""))]
-        expect(not std_bu, f"DC-DC 外购件被建了工艺模型：{std_bu}")
-        expect(len(bu2) == 10,
-               f"DC-DC bottom-up 件数 {len(bu2)} ≠ 10（已交付基线，漂移说明分类器动了）")
+        expect(len(h2) == BOM_COLS,
+               f"2-BOM 列数 {len(h2)} ≠ {BOM_COLS}（make_cols(BOM_SPEC) 是单一真源）")
+        make2 = [r for r in rows2 if str(r.get("Make/Buy") or "") == "Make"]
+        buy_make = [r.get("Part No") for r in make2 if is_buy(str(r.get("Name") or ""))]
+        expect(not buy_make, f"DC-DC 外购件被建了工艺模型：{buy_make}")
+        expect(len(make2) == 8,
+               f"DC-DC Make 件数 {len(make2)} ≠ 8（v1x 已交付基线，漂移说明分类器动了）")
         _ph2, p32 = rows_of(full, "3-ProcessCost")
-        y2 = [r for r in p32 if str(r.get("Is Last Step (Y/N)") or "").upper() == "Y"]
-        expect(len(p32) == 31, f"DC-DC 工序行数 {len(p32)} ≠ 31（已交付基线）")
-        expect(len(y2) == 10, f"DC-DC 末道工序 {len(y2)} 条 ≠ 10")
+        step32 = [r for r in p32 if str(r.get("Step") or "").isdigit()]
+        expect(len(step32) == 25,
+               f"DC-DC 工序行数 {len(step32)} ≠ 25（v1x 已交付基线）")
+        y2 = [r for r in step32 if str(r.get("Is Last Step (Y/N)") or "").upper() == "Y"]
+        expect(len(y2) == 8, f"DC-DC 末道工序 {len(y2)} 条 ≠ 8")
+        expect(len(_ph2) == PROC_COLS,
+               f"3-ProcessCost 列数 {len(_ph2)} ≠ {PROC_COLS}")
     else:
         expect(False, "缺 DC-DC 完整输入（leaves-v3 / attrs-v3 / prices-v6），"
                       "无法验证已交付基线未漂移")

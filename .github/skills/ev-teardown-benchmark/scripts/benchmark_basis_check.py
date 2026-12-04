@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """基准列门禁检查（Benchmark Basis Gate）——只读，不修改输入。
 
-设计目的（针对实际发生过的漏检）:一份 Mode A 基准工作簿的"业界通用方案／比较基准"
+设计目的（针对实际发生过的漏检）:一份四表基准工作簿的"业界通用方案／比较 基准"
 列被**参照样本**污染——把手上这个参照样本（如 Volvo EX90 后逆变器）的特征当作
 "行业基准"写进第二列，而不是从近 5 年量产 OEM / Tier-1 方案中挑选。本脚本在
 出表前把"基准列必须是行业基准、不是参照样本"变成一次可执行的门禁。
@@ -215,7 +215,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(
         description="基准列门禁：校验 A/B/C 对标表的'业界通用方案／比较基准'列是行业基准而非参照样本",
     )
-    ap.add_argument("path", type=Path, help="Mode A 基准工作簿 xlsx（或 CSV/Excel 零件清单的同类表）")
+    ap.add_argument("path", type=Path, help="四表基准工作簿 xlsx（或 CSV/Excel 零件清单的同类表）")
     ap.add_argument("--ref-sample", type=str, default=None,
                     help="本产品 token 文件路径；未提供则跳过身份污染检查")
     ap.add_argument("--json", action="store_true", help="输出 JSON 到 --out")

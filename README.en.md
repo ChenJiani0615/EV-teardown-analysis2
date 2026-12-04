@@ -12,17 +12,17 @@ Decoupled from `vehicle-data-hub-main`; works standalone.
 ev-teardown-analysis/
 ├── README.md / README.en.md
 ├── .github/skills/
-│   ├── ev-teardown-benchmark/         # Part-list QA, engineering tables, and Should-Cost
-│   │   ├── SKILL.md                   # Main workflow (entry point)
-│   │   ├── references/                # Output template, evidence rules, part mapping, surface-feature matrix, mechanism library, benchmark sources, architecture discovery
-│   │   └── scripts/                   # part_table_check.py BOM self-check / surface_scan.py surface-feature scan
-│   └── should-cost-engineering/       # Should-cost analysis (7-sheet workbook, live formulas)
-│       ├── SKILL.md
-│       └── references/                # Workbook spec, process cost models
+│   └── ev-teardown-benchmark/         # The single skill: part-list QA, engineering tables, Should-Cost
+│       ├── SKILL.md                   # Main workflow (entry point, includes the Should-Cost path)
+│       ├── references/                # Output template, evidence rules, part mapping, surface-feature matrix, mechanism library, benchmark sources, architecture discovery, workbook spec, process cost models
+│       ├── scripts/                   # part_table_check.py BOM self-check / surface_scan.py surface-feature scan / benchmark_basis_check.py comparison gate
+│       └── targets/                   # Comparison target registry
 ├── docs/                              # Plain-language install & usage guide (Chinese)
 ├── tests/                             # Script tests (fixtures are anonymized demo data)
 └── tools/                             # Generic tooling (workbook builders, leaf-list expansion, report export, CS record parsing, etc.)
 ```
+
+> Benchmark and Should-Cost run through the **same skill** via different paths; no rule is defined twice. The only official Should-Cost path is `tools/build_should_cost_workbook_v1x.py` + `data/benchmark/benchmark-price-catalog-v1x.csv`.
 
 > `samples/` contains demonstration data. Provide the relevant part list and photos for a new product; do not treat the demo as evidence for that product.
 
@@ -44,7 +44,7 @@ cp -R .github/skills/ev-teardown-benchmark ~/.copilot/skills/
 
 > Skills are only discovered in `.github/skills/`, `.agents/skills/`, `.claude/skills/`, or `~/.copilot/skills/`; user-level prompts directories do not host skills.
 
-> ⚠️ **Mode B (Should-Cost) depends on the repository root**: the `Copy-Item` above installs only the skill directory itself. Mode B's generator and price catalogs live under `tools/` and `data/benchmark/` at the repository root (the SKILL.md runs `python tools/build_should_cost_workbook_v1x.py ...`, relative to the repo root). If you copy only the skill subdirectory to your user environment, Mode A works but Mode B does not. **To use both modes, clone the whole repository and run from the repository root** — do not copy just the skill subdirectory.
+> ⚠️ **The Should-Cost path depends on the repository root**: the `Copy-Item` above installs only the skill directory itself. The per-part cost-model path (the same skill's other path, not a second skill) needs its generator and price catalogs under `tools/` and `data/benchmark/` at the repository root (the SKILL.md runs `python tools/build_should_cost_workbook_v1x.py ...`, relative to the repo root). If you copy only the skill subdirectory to your user environment, the four-table path works but the cost model does not. **To use both paths, clone the whole repository and run from the repository root** — do not copy just the skill subdirectory.
 
 ## Usage
 

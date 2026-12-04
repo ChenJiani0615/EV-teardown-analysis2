@@ -1,0 +1,5 @@
+id,title,now,alt,mech,gross,effort,mat_imp,va_imp,tool_imp,in_dtc,in_rpp,phase,mech_tag,dedup,hg,conf,risk,weeks,status,prio
+O1,演示：材料降规格,当前牌号,薄壁牌号,壁厚-0.3mm 仍满足模态,8,2,MAT,无,无,,,P1,减重,GRP-A,HG0,Verified,低,4,已实施,高
+O2,演示：工序合并,两道清洗,一道超声,节拍-6s,,,无,VA,无,,,P1,减工序,GRP-A,HG2,Verified,中,6,已实施,中
+O3,演示：结构一体压铸,两件拼焊,一体压铸,取消焊缝与紧固件,12,5,MAT,无,Tooling,,,P2,减件,GRP-B,HG1,Verified,高,10,已实施,高
+O4,演示：归属列越界,本应只落 MAT,用于验证列语义,同一措辞被填进三列,6,1,MAT,MAT,MAT,,,P2,减件,GRP-C,HG0,Verified,低,3,已实施,低

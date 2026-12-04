@@ -4,7 +4,7 @@
 > CTM = LCV Inverter 2nd CTM(2024-04-12);P2 = LCV Inverter Phase 2 Final SBM(2024-08-09);PTU = China PTU Final CTM(2024-11-19)。页码为幻灯片印刷页码。
 > 成本页标注 [CNY/pcs] @ 2025;RB 行为"2025 含全部措施"的预测值。数据为 2024 年的,不得自行加通胀系数。
 > 三份报告的 Out of scope 页(CTM p3、P2 p3)均含 "Inverter for passenger car":对乘用车牵引逆变器只作部件级锚点。
-> 零件价格点在 `data/benchmark/benchmark-price-catalog.csv`(`Anchor Kind = Calibrated`),本文件不重复。
+> 零件价格点在 `data/benchmark/benchmark-price-catalog-v1x.csv`(`Anchor Kind = Calibrated`),本文件不重复。
 
 ## A. 整机样本(PPC 均为报告原表值;MAT+VA 复算一致,Xin1-M 差 1)
 
