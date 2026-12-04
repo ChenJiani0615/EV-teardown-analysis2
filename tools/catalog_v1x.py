@@ -179,8 +179,8 @@ def _attr_match(req: str, attrs: dict) -> tuple[bool, str]:
 def _convert(row: dict, ctx: dict) -> tuple[float | None, float | None, str]:
     """按 Basis Unit 把目录区间换成本件单价区间。返回 (low, high, 换算说明)。"""
     unit = row["basis_unit"].lower()
-    if "piece" in unit or unit in ("cny/pcs", "cny/pc"):
-        return row["low"], row["high"], "CNY/piece 直取"
+    if "piece" in unit or unit in ("cny/pcs", "cny/pc", "cny/set"):
+        return row["low"], row["high"], f"{row['basis_unit']} 直取（核对套装边界）"
     if "/kg" in unit:
         kg = ctx.get("net_weight") or 0.0
         if kg <= 0:
@@ -247,7 +247,12 @@ def match_price(head: str, species: str, attrs: dict, ctx: dict,
                 break
     if not hits:
         return None
-    hits.sort(key=lambda x: (x[0], x[1]["row"]))
+    # 同层级先用最长且最具体的前缀，再用较窄的适用范围；目录行序不应决定报价。
+    def rank(hit):
+        tier, row = hit[0], hit[1]
+        prefix_len = max((len(p) for p in row["prefix"] if head_l.startswith(p)), default=0)
+        return (tier, -prefix_len, -len(row["sp_in"]), row["row"])
+    hits.sort(key=rank)
     tier, row, low, high, cnv, why = hits[0]
 
     method = row["method"]
@@ -260,7 +265,7 @@ def match_price(head: str, species: str, attrs: dict, ctx: dict,
         basis += f"；Typical={base:g}（{row['typical_src']}）"
         # Typical 若是 CNY/m2 等非件口径，必须先换算（PCB 即属此类）
         unit = row["basis_unit"].lower()
-        if "piece" not in unit and unit not in ("cny/pcs", "cny/pc"):
+        if "piece" not in unit and unit not in ("cny/pcs", "cny/pc", "cny/set"):
             base2, _, cnv2 = _convert({**row, "low": base, "high": base}, ctx)
             if base2 is None:
                 base = None
@@ -280,6 +285,8 @@ def match_price(head: str, species: str, attrs: dict, ctx: dict,
     basis += f"；{cnv}；{row['source']}"
     if row["src_date"]:
         basis += f"（{row['src_date']}）"
+    if row["price_year"]:
+        basis += f"；Price Year={row['price_year']}"
     if why:
         basis += f"；属性：{why}"
     if row["scope"]:

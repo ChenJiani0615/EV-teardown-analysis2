@@ -462,7 +462,9 @@ def main() -> int:
 
     # 默认只出 Excel；Word 需显式 --docx
     xlsx_path = args.xlsx or args.src.with_suffix(".xlsx")
-    write_xlsx(blocks, xlsx_path)
+    # 独立导出分支同样要接上 prefix / alias_names，否则 CLI 参数被静默丢弃
+    write_xlsx(blocks, xlsx_path, prefix=args.sheet_prefix,
+               alias_names=args.alias_names)
     print(f"已写入 {xlsx_path}")
 
     if args.docx is not None:

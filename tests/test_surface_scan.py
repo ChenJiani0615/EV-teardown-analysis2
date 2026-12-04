@@ -120,6 +120,7 @@ def check(ledger):
 
 def test_gate(tmp):
     print("[B] check 门禁")
+    Image.new("RGB", (120, 120), "white").save(os.path.join(tmp, "a.jpg"))
 
     ledger = os.path.join(tmp, "blank.csv")
     subprocess.run([sys.executable, SCAN, "init", "--out", ledger, "--force"],
@@ -175,7 +176,36 @@ def test_gate(tmp):
     p = os.path.join(tmp, "miss.csv")
     _write_ledger(p, miss)
     code, out = check(p)
-    ck("缺接口面行：非零退出", code != 0)
+    ck("只记录适用接口面：允许省略其他模板行", code == 0, out)
+
+    badpath = [dict(r) for r in full]
+    badpath[1]["照片文件"] = "not-here.jpg"
+    p = os.path.join(tmp, "badpath.csv")
+    _write_ledger(p, badpath)
+    code, out = check(p)
+    ck("不存在的照片：非零退出", code != 0)
+
+    badbox = [dict(r) for r in full]
+    badbox[1]["裁切框_原生像素"] = "0,0,200,100"
+    p = os.path.join(tmp, "badbox.csv")
+    _write_ledger(p, badbox)
+    code, out = check(p)
+    ck("越界裁切框：非零退出", code != 0)
+
+    no_photo = [dict(r) for r in rows]
+    for r in no_photo:
+        r["判读结论"] = "缺图"
+        r["备注"] = "本次未提供拆解照片，表面结论降级"
+    p = os.path.join(tmp, "no-photo.csv")
+    _write_ledger(p, no_photo)
+    code, out = check(p)
+    ck("真实缺图并说明限制：允许出表", code == 0 and "缺图" in out, out)
+
+    single = os.path.join(tmp, "single-no-photo.csv")
+    subprocess.run([sys.executable, SCAN, "init", "--out", single, "--no-photo"],
+                   capture_output=True, text=True, encoding="utf-8")
+    code, out = check(single)
+    ck("无照片只需单行记录：允许出表", code == 0 and "1 行" in out, out)
 
 
 def main():
@@ -189,7 +219,7 @@ def main():
     if FAILS:
         print(f"\n失败 {len(FAILS)} 项：" + "、".join(FAILS))
         return 1
-    print("\n全部通过（probe 4 类合成图 + check 7 项门禁）。")
+    print("\n全部通过（probe 4 类合成图 + check 路径、裁切框与缺图门禁）。")
     return 0
 
 

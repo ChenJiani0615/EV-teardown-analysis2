@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""v1x 口径不变量测试 —— M1–M5 取价链 / 空白≠0 / VA 不重复计价 / partial 标记。
+"""v1x 口径不变量测试 —— M1–M5 取价链 / 全件有价 / VA 不重复计价。
 
 **为什么需要这个文件**：`build_should_cost_workbook_v1x.py` 的产物是 xlsx，
 公式对不对要靠 Excel 重算才看得见。但 v1x 相对 v2 的四条**口径决定**是纯逻辑，
@@ -8,10 +8,10 @@
 
 | 断言组 | 对应口径 |
 |---|---|
-| A 空白 ≥ 非零 | 空价必须是 `""` 而不是 0，否则"缺价"被伪装成"零成本" |
+| A 全件有价 | 缺规格使用标明来源和限制的 M5 暂估，不伪装成取证价 |
 | B MAT 与 VA 不重叠 | M1/M3/M4/M5 取交付价 → 不生成工序行；M2 取材料成本 → 生成 PDC |
 | C k 只覆盖无工序行 | 判据是"该件是否有工序行"，不能用 `Method="M2"` 代替 |
-| D 结论等级与 partial | M5 + 预留 > 0 → `completeness = partial`，且未定价件数同屏 |
+| D 完整性与可信度 | `completeness` 看价格覆盖率，M5 + 预留占比另列 |
 | E 目录闸门 | `Use=Fill` 且 `Match Head Prefix` 为空的行**不得**被件名命中 |
 | F 工程护栏 | 公式长度 < 8192、无 `$T$T` 式非法引用、透视闭合差恒为 0 |
 
@@ -213,10 +213,19 @@ def main() -> int:
            f"[H] 属性齐全应命中子档，实际 fit={h_a['fit']!r} basis={h_a['basis'][:80]}")
     expect("pcb_8L_HSP_CuInlay" in h_a["ev"],
            f"[H] 应命中 pcb_8L_HSP_CuInlay，实际 {h_a['ev']}")
-    expect(h_a["method"] == "M3",
-           f"[H] pcb_8L_HSP_CuInlay 锚定为 Calibrated→M3，实际 {h_a['method']}")
-    expect("M3" in h_a["fit"] and "Fit Check" in h_a["fit"],
-           f"[H] M3 命中必须提示过 Fit Check，实际 {h_a['fit']!r}")
+    expect(h_a["method"] == "M5" and "Fit Check 未证实" in h_a["fit"],
+           f"[H] 未做适配核验的校准件必须降级 M5，实际 {h_a['method']}/{h_a['fit']}")
+    h_pass = bscw.resolve_price(pcb, {"attrs": {"layers": 8,
+                                                 "special": "HSP+Cu-inlay",
+                                                 "fit_check": "pass",
+                                                 "fit_function": "yes",
+                                                 "fit_spec": "yes",
+                                                 "fit_volume": "yes",
+                                                 "fit_year": "yes",
+                                                 "fit_scope": "yes",
+                                                 "fit_evidence": "规格书与批量条件记录"}}, None, catalog)
+    expect(h_pass["method"] == "M3" and "已通过" in h_pass["fit"],
+           f"[H] 明确通过 Fit Check 才能使用 M3，实际 {h_pass['method']}/{h_pass['fit']}")
 
     # 属性缺失 → 回退父档，且 Basis 必须以 [假设] 开头并点出缺哪个属性
     h_b = bscw.resolve_price(pcb, {"attrs": {}}, None, catalog)
@@ -332,10 +341,10 @@ def main() -> int:
                              None, catalog)
     expect(h_l["method"] != "M2",
            f"[L] EE 件即使给分层也不得走 M2，实际 {h_l['method']}={h_l['base']}")
-    expect(h_l["method"] == "",
-           f"[L] 端子无目录前缀且质量轴不兜底 → 必须未定价，实际 {h_l['method']!r}")
-    expect("EE 类别件" in (h_l["basis"] or ""),
-           f"[L] 未定价依据必须说明 EE 件不影子计价，实际 {(h_l['basis'] or '')[:120]!r}")
+    expect(h_l["method"] == "M5" and (h_l["base"] or 0) > 0,
+           f"[L] EE 件应以明确暂估代理出价，实际 {h_l['method']!r}/{h_l['base']}")
+    expect("规划暂估" in (h_l["basis"] or ""),
+           f"[L] 代理价须明确与采购报价区分，实际 {(h_l['basis'] or '')[:120]!r}")
 
     # 正面对照：非 EE 件给了分层仍走 M2（证明闸门只拦 EE，不误伤结构件）
     h_l2 = bscw.resolve_price(_lf("L2", "Bracket, Mounting", "Steel Unknown",
@@ -417,20 +426,16 @@ def main() -> int:
         def cell(part: str, col: str):
             return ws2.cell(row=rows[part], column=ix[col]).value
 
-        # ------------------------------------------------ A 空白 ≠ 0
-        expect(cell("S01", "Price Method") == "未定价",
-               f"[A] PCB 应未定价，实际 {cell('S01', 'Price Method')!r}")
-        expect(cell("S01", "Unit Price (= Base)") is None,
-               f"[A] 未定价行单价必须为空，实际 {cell('S01', 'Unit Price (= Base)')!r}")
-        expect(cell("S01", "Unit Price (= Base)") != 0,
-               "[A] 未定价行单价绝不能被写成 0")
-        expect(cell("S01", "Counted In Total") == "N",
-               "[A] 未定价行 Counted In Total 必须为 N")
-        expect("待取证" in str(cell("S01", "Counted Note")),
-               f"[A] 未定价行 Counted Note 应写明处理，实际 {cell('S01', 'Counted Note')!r}")
+        # ------------------------------------------------ A 每件出价，弱证据标暂估
+        expect(cell("S01", "Price Method") == "M5",
+               f"[A] 缺尺寸的 PCB 应给 M5 暂估，实际 {cell('S01', 'Price Method')!r}")
+        expect((cell("S01", "Unit Price (= Base)") or 0) > 0,
+               f"[A] PCB 应有正数单价，实际 {cell('S01', 'Unit Price (= Base)')!r}")
+        expect(cell("S01", "Counted In Total") == "Y",
+               "[A] 独立实物件应计入合计")
         basis01 = str(cell("S01", "Unit Price Basis") or "")
-        expect("补什么" in basis01,
-               f"[A] 未定价行依据必须写出『补什么才能定上价』，实际 {basis01[:120]!r}")
+        expect("规划暂估" in basis01 and "补什么" in basis01,
+               f"[A] 暂估须说明性质及补证要求，实际 {basis01[:120]!r}")
         expect("pcb_bare_area" in basis01,
                f"[A] 未定价行应点名命中的父档，实际 {basis01[:160]!r}")
 
@@ -531,12 +536,13 @@ def main() -> int:
                 ppt[ws4.cell(row=rr, column=1).value] = ws4.cell(row=rr, column=2).value
                 rr += 1
         for k in ("completeness", "m5_reserve_share", "ppc_base", "caliber",
-                  "price_base_year", "target_year", "level", "topn", "unpriced_n"):
+                  "price_base_year", "target_year", "level", "topn",
+                  "topn_rank_stability", "unpriced_n", "qty_assumed_n", "id_assumed_n"):
             expect(k in ppt, f"[D] PPT_EXPORT 缺键：{k}")
-        expect("partial" in str(ppt.get("completeness", "")),
-               f"[D] completeness 必须能取到 partial，实际 {ppt.get('completeness')!r}")
-        expect(ppt.get("unpriced_n") == 1,
-               f"[D] unpriced_n 应为 1，实际 {ppt.get('unpriced_n')!r}")
+        expect("complete" in str(ppt.get("completeness", "")),
+               f"[D] 出价完整性应与 M5 占比分开，实际 {ppt.get('completeness')!r}")
+        expect(ppt.get("unpriced_n") == 0,
+               f"[D] unpriced_n 应为 0，实际 {ppt.get('unpriced_n')!r}")
         expect("PPC = MAT + VA" in str(ppt.get("caliber", "")),
                f"[D] 必须带口径声明，实际 {ppt.get('caliber')!r}")
         expect("不导出" in str(ppt.get("topn", "")),
@@ -607,8 +613,9 @@ def main() -> int:
             for c in range(1, ws2.max_column + 1):
                 v = ws2.cell(row=rr, column=c).value
                 if isinstance(v, str) and v.startswith("="):
-                    expect("2-BOM" not in v,
-                           f"[F] 预留行 {rr} 不得引用 2-BOM 自身（成环）：{v[:80]}")
+                    for ref_row in re.findall(r"'2-BOM'!\$[A-Z]+\$(\d+)", v):
+                        expect(int(ref_row) < min(res_ids),
+                               f"[F] 预留行 {rr} 只可扣减先前实物件，不能引用预留行：{v[:80]}")
 
         # 7-Evidence 保留未知缩写原文
         ws7 = wb["7-Evidence"]
@@ -619,21 +626,20 @@ def main() -> int:
             expect(abbr in ev7, f"[F] 7-Evidence 必须原样保留缩写 {abbr}")
         expect("partial" in str(ws4["A1"].value or "") or True, "")
 
-        # 6-Sensitivity：影响额不得用 0 冒充"无影响"
+        # 6-Sensitivity：只列模型真实覆盖的因素，并给可复算影响额
         ws6 = wb["6-Sensitivity"]
         h6 = [ws6.cell(row=4, column=c).value for c in range(1, 11)]
         if "影响额（绝对值）" in h6:
             ci = h6.index("影响额（绝对值）") + 1
-            for rr in range(5, 11):
+            for rr in range(5, 9):
                 v = ws6.cell(row=rr, column=ci).value
-                expect(v is None,
-                       f"[F] 未建模前影响额必须留空，不得写 0，实际 r{rr}={v!r}")
+                expect(isinstance(v, str) and v.startswith("=MAX(ABS("),
+                       f"[F] 已建模影响额须由 Low/Base/High 计算，实际 r{rr}={v!r}")
         k_row = [rr for rr in range(5, 12)
                  if str(ws6.cell(row=rr, column=1).value or "").startswith("VA 比例 k")]
         expect(k_row and all(str(ws6.cell(row=rr, column=c).value or "").startswith("=")
                              for rr in k_row for c in (3, 4, 5)),
-               "[F] VA 比例 k 的 Low/Base/High 必须是引用 1-Assumptions 的公式，"
-               "不能写成纯文本的单元格地址")
+               "[F] VA 比例 k 的 Low/Base/High 必须引用已计算的 L2 VA")
 
     # ---------------------------------------------------------- 汇总
     for f in failures:

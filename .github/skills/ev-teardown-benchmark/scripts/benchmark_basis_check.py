@@ -6,13 +6,13 @@
 "行业基准"写进第二列，而不是从近 5 年量产 OEM / Tier-1 方案中挑选。本脚本在
 出表前把"基准列必须是行业基准、不是参照样本"变成一次可执行的门禁。
 
-它检查 A/B/C 三张对标表的第二列（业界通用方案／比较基准）：
+它检查 A/B/C 三张对标表的第二列（可比方案／比较基准）及 D 表前置关系：
     1. 三段式完整：<具体路线>｜<适用范围>｜<出处标注> 缺一段即不合格
     2. 出处标注只允许三种：〔出处：…〕 / 〔模型先验，未核验〕 / 〔待确认：需 …〕
-    3. 参照样本 token 不得出现在第二列（默认按 EX90 参照样本内置规则，可换）
+    3. 本产品 token 不得出现在第二列（通过 --ref-sample 指定）
     4. 优点/缺点列不得把"参照样本"当作比较对象写死（参照样本 token 出现在第 3/4 列）
-    5. 模型先验占比过高（>50% 基准行）必须显式声明（结论段需写"本次基准主要来自
-       模型先验"），否则不合格
+    5. 模型先验占比过高（>50% 基准行）必须在结论段显式声明
+    6. D 表逐行写 `前置：Dxx / 无 / 未知`；后置依赖与未知却未标候选路线均失败
 
 用法::
 
@@ -22,9 +22,8 @@
 只依赖标准库 + openpyxl（读 xlsx 需要）。stdout 已切到 UTF-8，避免 Windows cp936/cp1252
 中文崩溃。退出码 0 = 通过，非 0 = 不通过（门禁）。
 
-参照样本 token 规则：默认内置 Volvo EX90 后逆变器（本 skill 的参考基准稿样本）：
-    EX90 / Volvo / A282 / 12 颗分立 / 3.87 kg 壳体 / 枕式钎焊格纹 / LEM 分离式电流传感器
-若本次任务对象本身就是 EX90 或参照样本不同，用 --ref-sample 传入别的 token 文件。
+token 文件每行一个当前产品专属词（车型、件号前缀等）。未传时跳过产品身份污染检查，
+其余三段式和来源检查照常执行；不可固定排除 EX90，因为它也可能是其他产品的可比案例。
 """
 
 from __future__ import annotations
@@ -42,16 +41,10 @@ except ImportError:  # pragma: no cover
     raise SystemExit(2)
 
 # ---------------------------------------------------------------------------
-# 参照样本 token（默认内置 Volvo EX90 后逆变器；可用 --ref-sample 覆盖）
+# 本产品 token（由调用方按项目提供）
 # ---------------------------------------------------------------------------
-DEFAULT_REF_TOKENS = [
-    "EX90", "Volvo", "沃尔沃",
-    "A282",                       # Volvo 件号前缀
-    "12 颗分立", "12颗分立",       # EX90 后逆变器功率级形态（6 颗 vs EX90 12 颗）
-    "9.083", "3.87 kg", "2.463 kg", "1.404 kg",  # EX90 关键质量
-]
-# 注：不收录「枕式钎焊」「菱形格纹」「LEM」等——它们是合法行业术语，
-# 出现在真实行业基准里不算污染；只有「EX90」等样本专属 token 才判定为污染。
+DEFAULT_REF_TOKENS = []  # 本次产品由调用方通过 --ref-sample 指定，不固定排除 EX90。
+# 只使用本产品专属标识；通用工程术语不应当作身份 token。
 
 # 三种合法出处标注
 VALID_SOURCE_MARKS = [
@@ -61,6 +54,8 @@ VALID_SOURCE_MARKS = [
 # 三张对标表 sheet 名（含带前缀 / 无前缀两种落地形态）
 BENCH_SHEETS = ["A-Mech", "B-Material", "C-Cost"]
 BENCH_SHEETS_PREFIXED = ["8-Bench-A-Mech", "8-Bench-B-Material", "8-Bench-C-Cost"]
+BENCH_SHEETS_CHINESE = ["A. 机械结构分析表", "B. 材料应用分析表", "C. 成本构成分析表"]
+PROCESS_SHEETS = ["8-Bench-D-Process", "D-Process", "D. 总装工艺流程表"]
 
 # 基准列 / 优点列 / 缺点列的列下标（0-based）
 COL_TOPIC, COL_BENCH, COL_ADV, COL_DIS = 0, 1, 2, 3
@@ -69,7 +64,7 @@ REF_TOKEN_RE = None
 
 
 def load_tokens(ref_sample: str | None) -> list[str]:
-    """读参照样本 token 文件，或返回内置默认。"""
+    """读本产品 token 文件；无文件时不做身份污染判断。"""
     if not ref_sample:
         return list(DEFAULT_REF_TOKENS)
     p = Path(ref_sample)
@@ -92,18 +87,51 @@ def compile_tokens(tokens: list[str]) -> re.Pattern | None:
 
 
 def find_bench_sheets(wb) -> list[str]:
-    """在工作簿里找三张对标表。带前缀优先，其次无前缀。"""
+    """在工作簿里找三张对标表。"""
     names = set(wb.sheetnames)
     found = []
-    for want in BENCH_SHEETS_PREFIXED:
-        if want in names:
-            found.append(want)
-    if found:
-        return found
-    for want in BENCH_SHEETS:
-        if want in names:
-            found.append(want)
+    for variants in zip(BENCH_SHEETS_PREFIXED, BENCH_SHEETS, BENCH_SHEETS_CHINESE):
+        selected = next((name for name in variants if name in names), None)
+        if selected:
+            found.append(selected)
     return found
+
+
+def check_process_order(wb, issues: list[str]) -> int:
+    """校验 D 表显式前置关系；未知关系只能作为候选路线。"""
+    name = next((s for s in PROCESS_SHEETS if s in wb.sheetnames), None)
+    if not name:
+        issues.append("缺少 D 总装工艺流程表")
+        return 0
+    rows = []
+    for idx, cells in enumerate(wb[name].iter_rows(values_only=True), start=1):
+        first = str(cells[0] or "").strip() if cells else ""
+        match = re.match(r"^(D\d+)\b", first)
+        if match:
+            rows.append((match.group(1), idx, str(cells[3] or "") if len(cells) > 3 else ""))
+    if not rows:
+        issues.append(f"{name} 没有 D 编号工序行")
+        return 0
+    ids = {step: pos for pos, (step, _, _) in enumerate(rows)}
+    if len(ids) != len(rows):
+        issues.append(f"{name} 工序编号重复")
+    for pos, (step, row, basis) in enumerate(rows):
+        match = re.search(r"前置\s*[：:]\s*([^；;|｜]+)", basis)
+        if not match:
+            issues.append(f"{name} 第 {row} 行 {step}：缺结构化前置关系（前置：Dxx / 无 / 未知）")
+            continue
+        pred_text = match.group(1).strip()
+        preds = re.findall(r"D\d+", pred_text)
+        if "未知" in pred_text and "候选" not in basis:
+            issues.append(f"{name} 第 {row} 行 {step}：前置未知时须标候选路线")
+        if not preds and not ("无" in pred_text or "未知" in pred_text):
+            issues.append(f"{name} 第 {row} 行 {step}：前置关系为空或格式不明")
+        for pred in preds:
+            if pred not in ids:
+                issues.append(f"{name} 第 {row} 行 {step}：前置 {pred} 不在 D 表")
+            elif ids[pred] >= pos:
+                issues.append(f"{name} 第 {row} 行 {step}：前置 {pred} 未排在本步骤之前，顺序矛盾")
+    return len(rows)
 
 
 # SKILL 规定基准行编号：机械 M01…、材料 MAT01…、成本 C01…
@@ -136,7 +164,7 @@ def check_cell(cell: str | None, sheet: str, row: int, tokens_re, issues: list, 
     text = str(cell)
     # 1) 三段式
     parts = [p.strip() for p in text.split("｜")]
-    if len(parts) < 3:
+    if len(parts) != 3 or not all(parts):
         issues.append(f"{sheet} 第 {row} 行：基准列不是三段式（<路线>｜<适用范围>｜<出处>）→ {text[:60]}")
         stats["not_3part"] += 1
     else:
@@ -149,6 +177,10 @@ def check_cell(cell: str | None, sheet: str, row: int, tokens_re, issues: list, 
     # 2) 出处标注合法
     source_part = parts[-1] if len(parts) >= 3 else text
     has_valid = any(source_part.startswith(m) for m in VALID_SOURCE_MARKS)
+    if source_part.startswith("〔出处："):
+        has_valid = bool(source_part.endswith("〕") and source_part[4:-1].strip())
+    if source_part.startswith("〔待确认：需"):
+        has_valid = bool(source_part.endswith("〕") and source_part[6:-1].strip())
     if not has_valid:
         issues.append(f"{sheet} 第 {row} 行：出处标注不是三种合法写法之一（当前: {source_part[:40]}）")
         stats["bad_source"] += 1
@@ -185,7 +217,7 @@ def main() -> int:
     )
     ap.add_argument("path", type=Path, help="Mode A 基准工作簿 xlsx（或 CSV/Excel 零件清单的同类表）")
     ap.add_argument("--ref-sample", type=str, default=None,
-                    help="参照样本 token 文件路径；默认内置 Volvo EX90 后逆变器 token")
+                    help="本产品 token 文件路径；未提供则跳过身份污染检查")
     ap.add_argument("--json", action="store_true", help="输出 JSON 到 --out")
     ap.add_argument("--out", type=Path, default=None, help="--json 时写出的文件")
     args = ap.parse_args()
@@ -202,8 +234,8 @@ def main() -> int:
     wb = load_workbook(args.path, read_only=True, data_only=True)
     bench_sheets = find_bench_sheets(wb)
 
-    if not bench_sheets:
-        sys.stderr.write(f"未找到对标表 sheet（期望 A-Mech / B-Material / C-Cost 或带 8-Bench- 前缀）\n")
+    if len(bench_sheets) != 3:
+        sys.stderr.write("未找到完整的 A/B/C 对标表（支持 ASCII、8-Bench-、中文表名）\n")
         wb.close()
         return 2
 
@@ -213,6 +245,7 @@ def main() -> int:
 
     for sheet in bench_sheets:
         ws = wb[sheet]
+        sheet_rows = 0
         for idx, row in enumerate(ws.iter_rows(values_only=True), start=1):
             if not row or not row[0]:
                 continue
@@ -222,6 +255,7 @@ def main() -> int:
             if not is_bench_row(topic):
                 continue
             stats["rows"] += 1
+            sheet_rows += 1
             bench = row[COL_BENCH] if len(row) > COL_BENCH else None
             adv = row[COL_ADV] if len(row) > COL_ADV else None
             dis = row[COL_DIS] if len(row) > COL_DIS else None
@@ -234,13 +268,24 @@ def main() -> int:
 
             check_adv_dis(adv, sheet, idx, "优点", REF_TOKEN_RE, issues, stats)
             check_adv_dis(dis, sheet, idx, "缺点", REF_TOKEN_RE, issues, stats)
+        if sheet_rows == 0:
+            issues.append(f"{sheet} 没有可检查的编号基准行")
 
-    # 模型先验占比过高 → 结论段必须声明（本脚本只检测，声明由人工在结论里写）
+    if stats["rows"] == 0:
+        issues.append("三张对标表没有可检查的 M/MAT/C 编号行")
+    stats["process_rows"] = check_process_order(wb, issues)
+
+    # 模型先验占比过高时核对结论的真实披露，不把已披露的报告误判为失败。
     if stats["rows"] > 0 and stats["model_prior"] / stats["rows"] > 0.5:
-        issues.append(
-            f"模型先验基准占比 {stats['model_prior']}/{stats['rows']} > 50%："
-            f"结论段必须显式声明'本次基准主要来自模型先验，未经外部核验，不宜直接用于定点决策'"
-        )
+        conclusion = " ".join(str(c) for ws in wb.worksheets
+                              if "结论" in ws.title or "Conclusion" in ws.title
+                              for row in ws.iter_rows(values_only=True) for c in row if c)
+        disclosed = "模型先验" in conclusion and bool(re.search(r"未(?:经(?:外部)?)?核验", conclusion))
+        if not disclosed:
+            issues.append(
+                f"模型先验基准占比 {stats['model_prior']}/{stats['rows']} > 50%："
+                "结论段须披露主要来自模型先验且未经核验"
+            )
         stats["high_model_prior"] = 1
 
     wb.close()

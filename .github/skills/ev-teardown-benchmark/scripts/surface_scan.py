@@ -14,7 +14,7 @@
 
 三个子命令
 ----------
-1. ``init``   生成空白台账（每个接口面一行，verdict 默认 `未查看`）。
+1. ``init``   生成可编辑台账；`--no-photo` 只生成一条缺图记录。
 2. ``probe``  对一张照片的一个裁切区域给出**定量周期性咨询**（去 JPEG 块效应后），
               供人工判读时交叉核对，不做自动定性。
 3. ``check``  校验台账是否允许进入出表阶段；不合格直接非零退出。
@@ -36,7 +36,7 @@ import os
 import sys
 from pathlib import Path
 
-# 九类接口面：不写死纹理名称，只写"该去哪里看"。每个面都必须有一行。
+# 九类接口面模板：只保留本次适用的行；无照片可用单行缺图记录。
 SURFACE_CLASSES = [
     ("功率级-器件面", "裸片/模块/基板朝向冷却器的那个面"),
     ("功率级-冷板接触面", "冷板上与器件/TIM 贴合的那一面"),
@@ -49,7 +49,7 @@ SURFACE_CLASSES = [
     ("塑料件-嵌件/包胶面", "支架、连接器、绝缘件的嵌件与包胶面"),
 ]
 
-VERDICTS = ["有特征", "无特征", "未查看"]
+VERDICTS = ["有特征", "无特征", "未查看", "缺图", "不适用"]
 COLUMNS = [
     "接口面",
     "面向对象",
@@ -77,10 +77,14 @@ def cmd_init(args) -> int:
     with out.open("w", encoding="utf-8-sig", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(COLUMNS)
-        for cls, target in SURFACE_CLASSES:
-            w.writerow([cls, target, "", "", "未查看", "", "", "", "", "", ""])
-    print(f"[surface-scan] 已生成台账 {out}（{len(SURFACE_CLASSES)} 个接口面）")
-    print("[surface-scan] 判读结论只允许：有特征 / 无特征 / 未查看")
+        if args.no_photo:
+            w.writerow(["全部接口面", "本次未提供照片", "", "", "缺图", "", "", "", "", "",
+                        "本次未提供拆解照片，表面结论降级"])
+        else:
+            for cls, target in SURFACE_CLASSES:
+                w.writerow([cls, target, "", "", "未查看", "", "", "", "", "", ""])
+    print(f"[surface-scan] 已生成台账 {out}（{'无照片单行' if args.no_photo else str(len(SURFACE_CLASSES)) + ' 个接口面'}）")
+    print("[surface-scan] 判读结论只允许：有特征 / 无特征 / 未查看 / 缺图 / 不适用")
     print("[surface-scan] 有特征：必须填 照片文件 + 裁切框_原生像素 + 特征形态")
     print("[surface-scan] 无特征：必须填 照片文件 + 裁切框_原生像素（证明真的看过）")
     return 0
@@ -346,6 +350,7 @@ def cmd_check(args) -> int:
         _die("台账为空", 3)
 
     problems = []
+    degraded = []
     seen = {}
     for idx, r in enumerate(rows, 2):
         cls = (r.get("接口面") or "").strip()
@@ -356,21 +361,38 @@ def cmd_check(args) -> int:
         seen[cls] = verdict or "未查看"
 
         if verdict not in VERDICTS:
-            problems.append(f"第{idx}行 {cls}: 判读结论非法（{verdict!r}），只能是 有特征/无特征/未查看")
+            problems.append(f"第{idx}行 {cls}: 判读结论非法（{verdict!r}）")
             continue
         if verdict == "未查看":
-            problems.append(f"第{idx}行 {cls}: 仍是 未查看 —— 不允许跳过，看完后至少写 无特征")
+            problems.append(f"第{idx}行 {cls}: 仍是 未查看 —— 应判读或写明缺图/不适用")
+            continue
+        if verdict in ("缺图", "不适用"):
+            if not (r.get("备注") or "").strip():
+                problems.append(f"第{idx}行 {cls}: {verdict} 须在备注写原因")
+            degraded.append(cls)
             continue
         if not photo:
             problems.append(f"第{idx}行 {cls}: {verdict} 但未写照片文件（无法核验真的看过）")
+        else:
+            photo_path = Path(photo)
+            if not photo_path.is_absolute():
+                photo_path = ledger.parent / photo_path
+            if not photo_path.is_file():
+                problems.append(f"第{idx}行 {cls}: 照片不存在：{photo_path}")
+            elif box:
+                try:
+                    from PIL import Image
+                    xy = [int(v.strip()) for v in box.split(",")]
+                    with Image.open(photo_path) as im:
+                        w, h = im.size
+                    if len(xy) != 4 or not (0 <= xy[0] < xy[2] <= w and 0 <= xy[1] < xy[3] <= h):
+                        raise ValueError("坐标超出照片范围或宽高非正")
+                except (ValueError, OSError, ImportError) as exc:
+                    problems.append(f"第{idx}行 {cls}: 裁切框无效：{exc}")
         if not box:
             problems.append(f"第{idx}行 {cls}: {verdict} 但未写裁切框_原生像素")
         if verdict == "有特征" and not shape:
             problems.append(f"第{idx}行 {cls}: 有特征但未写特征形态")
-
-    missing = [c for c, _ in SURFACE_CLASSES if c not in seen]
-    if missing:
-        problems.append("台账缺少接口面行：" + "、".join(missing))
 
     have_feature = any(v == "有特征" for v in seen.values())
     have_negative = any(v == "无特征" for v in seen.values())
@@ -390,7 +412,8 @@ def cmd_check(args) -> int:
             print("  - " + p)
         return 1
 
-    print("\n[surface-scan] 合格：每个接口面都留了痕，否定结论也已记录。")
+    print("\n[surface-scan] 合格：已检查适用接口面。" +
+          (f" {len(degraded)} 面缺图/不适用，报告须限制相关结论。" if degraded else ""))
     return 0
 
 
@@ -401,6 +424,7 @@ def main(argv=None) -> int:
     p_init = sub.add_parser("init", help="生成空白台账")
     p_init.add_argument("--out", default="surface-ledger.csv")
     p_init.add_argument("--force", action="store_true")
+    p_init.add_argument("--no-photo", action="store_true", help="无照片时只记录一条缺图与结论限制")
     p_init.set_defaults(func=cmd_init)
 
     p_probe = sub.add_parser("probe", help="单区域周期性定量咨询")

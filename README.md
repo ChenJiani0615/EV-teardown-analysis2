@@ -1,6 +1,6 @@
 # ev-teardown-analysis
 
-汽车电子总成拆解对标分析的 Agent Skill。默认产出「机械 / 材料 / 成本 / 总装工艺」四张表 + 结论 + 补充取证需求。
+汽车电子总成拆解对标分析的 Agent Skill。按请求执行清单核查、工程四表、Should-Cost 或汇报。Should-Cost 为每个实物件给出带来源和不确定区间的估算价。
 
 与 `vehicle-data-hub-main` 无耦合，可独立使用。
 
@@ -12,7 +12,7 @@
 ev-teardown-analysis/
 ├── README.md / README.en.md
 ├── .github/skills/
-│   ├── ev-teardown-benchmark/         # 拆解对标分析（四表）
+│   ├── ev-teardown-benchmark/         # 清单核查、工程四表与逐件 Should-Cost
 │   │   ├── SKILL.md                   # 主流程（入口）
 │   │   ├── references/                # 输出模板、证据规则、件号映射、表面特征矩阵、机理库、基准来源、架构发现
 │   │   └── scripts/                   # part_table_check.py 清单自检 / surface_scan.py 表面特征扫描
@@ -24,7 +24,7 @@ ev-teardown-analysis/
 └── tools/                             # 通用工具（工作簿生成、清单展开、报告导出、CS 记录解析等）
 ```
 
-> 拆解照片与零件清单样例**不在仓库中**——`.gitignore` 白名单只上传 skill 与通用工具，使用时自备清单与照片。
+> `samples/` 含演示数据；分析新产品时提供对应清单与照片，勿把演示数据当作本项目证据。
 
 ## 安装
 
@@ -68,6 +68,22 @@ python .github/skills/ev-teardown-benchmark/scripts/part_table_check.py <零件�
 /ev-teardown-benchmark 核对这份拆解数据的字段一致性和质量占比
 ```
 
+## 四表交付
+
+四表路径交付 **xlsx**（一页签一表），Markdown 只作源文件：
+
+```bash
+python tools/export_report.py reports/<四表>.md --xlsx reports/<四表>.xlsx --alias-names
+```
+
+表名固定为 `0-Scope` / `A-Mech` / `B-Material` / `C-Cost` / `D-Process` / `E-Conclusion` / `F-Requests`。中文长标题会被 Excel 的 31 字符限制从汉字中间截断，所以默认用短名。要与 Should-Cost 7 表合成一个交付件时追加进去：
+
+```bash
+python tools/export_report.py reports/<四表>.md --append-to reports/<Should-Cost>.xlsx --sheet-prefix 8-Bench- --alias-names
+```
+
+Word/PDF 仅在明确要求时导出（加 `--docx`）。导出后须用 Excel 打开回算：页签齐全、无 `#REF!`/`#VALUE!`、宽表未被压成 `####`。
+
 ## 扩展
 
 | 想加的能力 | 改哪里 |
@@ -76,7 +92,7 @@ python .github/skills/ev-teardown-benchmark/scripts/part_table_check.py <零件�
 | 新的字段陷阱 | `references/evidence-rules.md` 第二节 |
 | 新的机理公式（如 NVH、疲劳） | `references/mechanism-library.md` |
 | 新的表面特征类型或判读规则 | `references/surface-feature-matrix.md` |
-| 输出格式变化 | `references/output-template.md` + `SKILL.md` 的 Step 5/6 |
+| 输出格式变化 | `references/output-template.md` + `SKILL.md` 的交付检查 |
 | 清单列名新增 | `scripts/part_table_check.py` 的 `FIELD_ALIASES` |
 
 ## 依赖
@@ -86,8 +102,8 @@ python .github/skills/ev-teardown-benchmark/scripts/part_table_check.py <零件�
 
 ## 设计取舍
 
-- **默认精简**：四表 + 结论 + 5 项取证。逐项深入分析与工艺步骤表需显式要求，避免每次都产出超长报告。
-- **成本表不编数字**：无报价/产量/良率时只给驱动因素与公式模板，避免被当成真实成本基线引用。
+- **按需执行**：核查、四表、估价和汇报各走所需步骤。
+- **全件有价，可信度单列**：缺报价时用本地目录的 M5 规划暂估代理，保留 Low/Base/High 与补证要求；PPC 是成本估算，不是采购报价。
 - **候选分级**：证据不足时并列 A/B/C 候选并给出"一刀切开"的证据，而不是二选一猜结论。
 - **稳态之外必查退化**：热路径结论只覆盖一维稳态；厚 TIM、无基板器件、大平面界面、相变材料、功率循环等组合出现时，必须补泵出/蠕变/疲劳等寿命机制，并声明模型未覆盖项。
 - **表面特征逐面判读**：同一纹理对不同对象（冷却液/器件/TIM/密封/结构/工艺）可能有完全不同的功能，只写一侧会系统性漏掉机理。

@@ -1,6 +1,6 @@
 # ev-teardown-analysis
 
-Agent Skill for automotive electronics teardown benchmarking. Produces four tables — **Mechanical / Material / Cost / Final-Assembly Process** — plus conclusions and a list of supplementary evidence needed.
+Agent Skill for automotive electronics teardown benchmarking. Runs the requested part-list checks, engineering comparison tables, Should-Cost estimate, or presentation. Should-Cost gives every physical part a documented Low/Base/High estimate.
 
 Decoupled from `vehicle-data-hub-main`; works standalone.
 
@@ -12,7 +12,7 @@ Decoupled from `vehicle-data-hub-main`; works standalone.
 ev-teardown-analysis/
 ├── README.md / README.en.md
 ├── .github/skills/
-│   ├── ev-teardown-benchmark/         # Teardown benchmarking (four tables)
+│   ├── ev-teardown-benchmark/         # Part-list QA, engineering tables, and Should-Cost
 │   │   ├── SKILL.md                   # Main workflow (entry point)
 │   │   ├── references/                # Output template, evidence rules, part mapping, surface-feature matrix, mechanism library, benchmark sources, architecture discovery
 │   │   └── scripts/                   # part_table_check.py BOM self-check / surface_scan.py surface-feature scan
@@ -24,7 +24,7 @@ ev-teardown-analysis/
 └── tools/                             # Generic tooling (workbook builders, leaf-list expansion, report export, CS record parsing, etc.)
 ```
 
-> Teardown photos and sample part lists are **not in this repository** — the whitelist `.gitignore` only uploads skills and generic tooling. Bring your own part list and photos.
+> `samples/` contains demonstration data. Provide the relevant part list and photos for a new product; do not treat the demo as evidence for that product.
 
 ## Installation
 
@@ -66,6 +66,22 @@ The output reports: total mass across part numbers, per-part mass share, materia
 /ev-teardown-benchmark Check field consistency and mass share of this teardown dataset
 ```
 
+## Four-table deliverable
+
+The four-table path ships as **xlsx** (one sheet per table); Markdown is only the source file:
+
+```bash
+python tools/export_report.py reports/<four-tables>.md --xlsx reports/<four-tables>.xlsx --alias-names
+```
+
+Sheet names are fixed: `0-Scope` / `A-Mech` / `B-Material` / `C-Cost` / `D-Process` / `E-Conclusion` / `F-Requests`. Long Chinese headings get cut mid-character by Excel's 31-char limit, hence the short names. To merge with the 7-sheet Should-Cost workbook:
+
+```bash
+python tools/export_report.py reports/<four-tables>.md --append-to reports/<Should-Cost>.xlsx --sheet-prefix 8-Bench- --alias-names
+```
+
+Word/PDF only on explicit request (add `--docx`). After exporting, open in Excel and recalculate: all sheets present, no `#REF!`/`#VALUE!`, wide tables not collapsed to `####`.
+
 ## Extending
 
 | To add… | Edit… |
@@ -74,7 +90,7 @@ The output reports: total mass across part numbers, per-part mass share, materia
 | New field traps | Section 2 of `references/evidence-rules.md` |
 | New mechanism formulas (e.g. NVH, fatigue) | `references/mechanism-library.md` |
 | New surface-feature types or interpretation rules | `references/surface-feature-matrix.md` |
-| Output format changes | `references/output-template.md` + Step 5/6 of `SKILL.md` |
+| Output format changes | `references/output-template.md` + delivery checks in `SKILL.md` |
 | New part-list column names | `FIELD_ALIASES` in `scripts/part_table_check.py` |
 
 ## Dependencies
@@ -84,8 +100,8 @@ The output reports: total mass across part numbers, per-part mass share, materia
 
 ## Design Trade-offs
 
-- **Concise by default**: four tables + conclusions + 5 evidence items. Per-part deep dives and process step tables require an explicit request, to avoid producing an overlong report every time.
-- **No invented cost numbers**: without quotes / volume / yield, the cost table only gives cost drivers and formula templates, so it cannot be mistaken for a real cost baseline.
+- **Run only the requested path**: part-list QA, engineering tables, pricing, and presentation are separate scopes.
+- **Price every part, disclose confidence separately**: missing quotes use clearly labeled M5 planning proxies from the local catalog, with Low/Base/High and evidence gaps. PPC is a cost estimate, not a purchase quote.
 - **Candidate grading**: when evidence is insufficient, A/B/C candidates are listed side by side with the evidence that would "cut between them", instead of guessing a single answer.
 - **Degradation checked beyond steady state**: thermal-path conclusions cover 1-D steady state only; when thick TIM, substrate-less devices, large planar interfaces, phase-change materials, or power cycling appear, pump-out / creep / fatigue lifetime mechanisms must be added, with model limitations declared.
 - **Per-face surface-feature reading**: the same texture can serve entirely different functions toward different counterparts (coolant / device / TIM / seal / structure / process); writing only one side systematically misses mechanisms.
