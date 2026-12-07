@@ -166,6 +166,11 @@ def parse_cost(book):
                 else:valid=False;expected=None
                 if valid:valid=math.isclose(cumul,expected,rel_tol=1e-9,abs_tol=1e-6)
             if any(label in ph and step.get(label) is not True for label in ('Step Inputs Valid','Route Valid','Required Step Valid')):valid=False
+            if step.get('Is Last Step (Y/N)')=='Y' and 'Process Amt Base' in ph:
+                scene=[step.get('Process Amt '+k) for k in ('Low','Base','High')]
+                valid=valid and all(number(x) and x>=0 for x in scene) and scene[0]<=scene[1]<=scene[2]
+                valid=valid and number(source.get('Qty per Unit'))
+                if valid:valid=math.isclose(scene[1],cumul*source['Qty per Unit'],rel_tol=1e-9,abs_tol=1e-6)
             previous[key]=(step['Step'],cumul,valid)
             if not valid:process_issues.append(f'Process row {row["row"]}: selected L0 incomplete; repair inputs, no implicit L2 fallback')
     process_valid=not process_issues

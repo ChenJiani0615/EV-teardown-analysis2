@@ -177,6 +177,8 @@ PROC_SPEC = [
     ("input_valid", "Step Inputs Valid", 12), ("chain_valid", "Route Valid", 12),
     ("active", "Included In PPC", 12), ("ready", "Required Step Valid", 14),
     ("bom_row", "Source BOM Row", 12),
+    ("scene_low", "Process Amt Low", 13), ("scene_base", "Process Amt Base", 13),
+    ("scene_high", "Process Amt High", 13),
 ]
 
 VA_SPEC = [
@@ -1093,7 +1095,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     write_header(ws3, 4, proc_labels, proc_widths)
 
     pr, pdc_rows, routed_parts = 5, [], []
-    terminal_costs = {k: [] for k in ("low", "base", "high")}
+    scene_columns = {k: P3["scene_"+k] for k in ("low","base","high")}
     for p in parts:
         if not p["steps"]:
             continue
@@ -1131,19 +1133,26 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
             cumul=f'=IFERROR(IF(${P3["chain_valid"]}{pr},{cumulative},""),"")'
             active=f"=IFERROR(AND('2-BOM'!${B['counted']}{p['row']}=\"Y\",'2-BOM'!${B['valid']}{p['row']}),FALSE)"
             ready=f'=IFERROR(OR(NOT(${P3["active"]}{pr}),AND(${P3["chain_valid"]}{pr},ISNUMBER(${P3["cumul"]}{pr}))),FALSE)'
+            scene_amounts=[]
+            for scenario,factor in factors.items():
+                scene_amounts.append(f'=IF(${P3["active"]}{pr},IF(${P3["ready"]}{pr},${P3["cumul"]}{pr}*\'2-BOM\'!${B["qty"]}{p["row"]}*{factor},""),0)' if i==n else None)
             write_body(ws3,pr,[i,p["part"],proc,cat,"本件","subcontract" if rate_pid is None else "in-house",
                 cycle if rate_pid else None,"模板节拍" if rate_pid else "外协无节拍",rate_cell,rate_basis,
-                cons_v,yld,direct,cumul,"Y" if i==n else "",p["strength"],input_valid,chain_valid,active,ready,p["row"]],"Scenario")
+                cons_v,yld,direct,cumul,"Y" if i==n else "",p["strength"],input_valid,chain_valid,active,ready,p["row"],*scene_amounts],"Scenario")
             for k in ("rate","cons","direct","cumul"):ws3[f"{P3[k]}{pr}"].number_format=MONEY
-            if i==n:
-                for scenario,factor in factors.items():
-                    terminal_costs[scenario].append(f"IF('3-ProcessCost'!${P3['active']}{pr},'3-ProcessCost'!${P3['cumul']}{pr}*'2-BOM'!${B['qty']}{p['row']}*{factor},0)")
             pdc_rows.append(pr);pr+=1
     proc_last = pr - 1
     if pdc_rows:
         ready_range=f"'3-ProcessCost'!${P3['ready']}$5:${P3['ready']}${proc_last}"
-        process_valid=f'IFERROR(COUNTIF({ready_range},TRUE)=ROWS({ready_range}),FALSE)'
-        process_invalid=f'ROWS({ready_range})-COUNTIF({ready_range},TRUE)'
+        ar=f"'3-ProcessCost'!${P3['active']}$5:${P3['active']}${proc_last}"
+        lr=f"'3-ProcessCost'!${P3['is_last']}$5:${P3['is_last']}${proc_last}"
+        sr={k:f"'3-ProcessCost'!${col}$5:${col}${proc_last}" for k,col in scene_columns.items()}
+        valid_amounts=(f'SUMPRODUCT(--({ar}=TRUE),--({lr}="Y"),--({ready_range}=TRUE),'
+            +','.join(f'--ISNUMBER({sr[k]})' for k in sr)
+            +f',--({sr["low"]}>=0),--({sr["base"]}>={sr["low"]}),--({sr["high"]}>={sr["base"]}))')
+        missing_amounts=f'COUNTIFS({ar},TRUE,{lr},"Y",{ready_range},TRUE)-({valid_amounts})'
+        process_invalid=f'ROWS({ready_range})-COUNTIF({ready_range},TRUE)+({missing_amounts})'
+        process_valid=f'IFERROR(({process_invalid})=0,FALSE)'
     else:
         process_valid,process_invalid='TRUE','0'
 
@@ -1169,7 +1178,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     va_first = vr
 
     if pdc_rows:
-        pdc_sum = {k: "+".join(terminal_costs[k]) or "0" for k in terminal_costs}
+        pdc_sum = {k:f"SUM('3-ProcessCost'!${col}$5:${col}${proc_last})" for k,col in scene_columns.items()}
         write_body(ws3, vr, [
             "PDC（L0 工序合计）", "PDC", f'=IF({process_valid},{pdc_sum["low"]},"")', f'=IF({process_valid},{pdc_sum["base"]},"")', f'=IF({process_valid},{pdc_sum["high"]},"")',
             "L0", "in-house", "串联良率累计×每总成数量；场景系数来自属性表，未提供则保持基准且不声称工序不确定性已建模",
