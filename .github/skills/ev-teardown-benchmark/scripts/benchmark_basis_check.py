@@ -63,6 +63,21 @@ COL_TOPIC, COL_BENCH, COL_ADV, COL_DIS = 0, 1, 2, 3
 REF_TOKEN_RE = None
 
 
+def check_engineering_row(row, sheet, idx, issues):
+    """Structural guard only; engineering truth still needs human review."""
+    text = " ".join(str(x or "") for x in row)
+    basis = str(row[1] or "") if len(row) > 1 else ""
+    if not any(t in basis for t in ("直接可比", "条件可比", "不可比")):
+        issues.append(f"{sheet}:{idx} missing per-metric comparability")
+    if "条件可比" in basis and not all(t in basis for t in ("调整", "假设")):
+        issues.append(f"{sheet}:{idx} conditional comparison needs adjustment and assumptions")
+    if "不可比" in basis and any(t in text for t in ("排名第一", "行业最佳", "优于所有")):
+        issues.append(f"{sheet}:{idx} incomparable route cannot be ranked")
+    insight = str(row[4] or "") if len(row) > 4 else ""
+    if not all(t in insight for t in ("候选", "目标", "验证", "判定")):
+        issues.append(f"{sheet}:{idx} insight needs target, candidate, validation and criterion")
+
+
 def load_tokens(ref_sample: str | None) -> list[str]:
     """读本产品 token 文件；无文件时不做身份污染判断。"""
     if not ref_sample:
@@ -218,6 +233,7 @@ def main() -> int:
     ap.add_argument("path", type=Path, help="四表基准工作簿 xlsx（或 CSV/Excel 零件清单的同类表）")
     ap.add_argument("--ref-sample", type=str, default=None,
                     help="本产品 token 文件路径；未提供则跳过身份污染检查")
+    ap.add_argument("--engineering-contract", action="store_true", help="检查逐指标可比性与候选验证链")
     ap.add_argument("--json", action="store_true", help="输出 JSON 到 --out")
     ap.add_argument("--out", type=Path, default=None, help="--json 时写出的文件")
     args = ap.parse_args()
@@ -261,6 +277,8 @@ def main() -> int:
             dis = row[COL_DIS] if len(row) > COL_DIS else None
 
             check_cell(bench, sheet, idx, REF_TOKEN_RE, issues, stats)
+            if args.engineering_contract:
+                check_engineering_row(row, sheet, idx, issues)
 
             # 出处是〔模型先验，未核验〕 → 计数
             if isinstance(bench, str) and "〔模型先验，未核验〕" in bench:

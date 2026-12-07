@@ -53,7 +53,7 @@ python .github/skills/ev-teardown-benchmark/scripts/surface_scan.py check --ledg
 四表写完再运行门禁；它拒绝空表、空路线/条件/出处，核对 D 表的结构化前置步骤与顺序矛盾，并核对模型先验占比与结论披露。D 表顺序列用 `前置：无`、`前置：D01,D02` 或 `前置：未知；候选路线`。把本次被拆总成专属的车型、件号前缀写进一行一个 token 的文件，用 `--ref-sample` 防止本产品被写成比较基准；没有专属 token 时须人工核对该项：
 
 ```bash
-python .github/skills/ev-teardown-benchmark/scripts/benchmark_basis_check.py <四表.xlsx> --ref-sample <本产品-token.txt>
+python .github/skills/ev-teardown-benchmark/scripts/benchmark_basis_check.py <四表.xlsx> --ref-sample <本产品-token.txt> --engineering-contract
 ```
 
 结论按证据等级给，不把本产品的一处观察推广为行业规律。优先列能改变方案选择的补证项；表格完整格式与限制见 [output-template.md](./references/output-template.md)。

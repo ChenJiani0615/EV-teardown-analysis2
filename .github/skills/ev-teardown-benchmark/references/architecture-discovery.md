@@ -309,3 +309,6 @@ Mounting   = M?（等级 + 定位方式 + 压力是否解耦 + 置信度）
 - 禁止因存在 A 就断言"A 替代了 B"（见 §八）。
 - 禁止为凑创新点而把常规成熟做法包装成创新——创新度评级必须与证据等级匹配。
 - 禁止用"行业通常如此"替代证据。
+
+## Transfer decision and minimum-part screening
+Use the existing function/interface map to identify integration candidates. Ask whether each part moves independently, needs different material/isolation, or must remain separate for assembly/service. Three no answers only nominate a candidate, never prove deletion. Preserve load, thermal, electrical, sealing, tooling, yield and service constraints with a specific test and pass criterion. Evidence→design choice→mechanism plus alternative explanation→benefit and penalty→target requirement→transfer candidate→validation. Without target requirements and validation, never recommend adoption.

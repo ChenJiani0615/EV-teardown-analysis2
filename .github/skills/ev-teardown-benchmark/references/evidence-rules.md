@@ -121,3 +121,6 @@
 
 ## BOM identity and scope reconciliation
 `build_leaf_list.py` retains every structural leaf, including unknown mass and unexpanded assemblies, and reports input/selected/nonleaf/output counts. Source Row, Source Path, Record ID and Parent Record ID retain identity. A nonleaf is outside the leaf export scope, not a missing mass row. Historical unique CS Part remains supported; repeated part numbers need unique Record ID and position-specific attrs/prices. Ambiguous joins and per-parent links fail explicitly. Unknown mass stays blank, never zero; parent inclusion is not evidence of mass inclusion. Quantity Basis `per parent` multiplies the immutable raw quantities along the entire parent chain; `per assembly` is already an assembly quantity. Unknown basis is disclosed, never silently converted.
+
+## Engineering claim states
+Keep OBSERVED/source facts, INFERRED mechanisms, HYPOTHESIS transfer benefits and UNKNOWN inputs distinct. Record stable Record ID/Part ID, source row/photo location and revision. A source design being successful does not prove the proposed mechanism caused success. An unexpanded assembly limits what internal structure can be asserted. Cost changes point to the same Opportunity ID and MAT/VA model; never invent a separate price in a comparison cell.

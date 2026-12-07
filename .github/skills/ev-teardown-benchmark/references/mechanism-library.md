@@ -129,3 +129,6 @@ $$
   - 模具摊销与报废损失使"一体化"在小批量时可能更贵。
   - 铜价敏感件应做材料联动；塑料降规格的收益要扣除新增料号/库存/验证成本。
   - 密封胶方案把成本从前端转移到售后（不可重装 → 总成级更换）。
+
+## Decision methods in the existing four tables
+A: minimum-part screening and interface/function analysis belong in the insight cell; quantify load paths, tolerances and manufacturing/service tradeoffs only with inputs. B: Ashby translation is Function / Constraints / Objective / Free variables, then screen appropriate properties; no unsupported universal ranking. TIM material-layer R=t/(kA) excludes contact resistance, which depends on pressure/roughness/aging. Compare thickness, temperature, compression, insulation/corrosion and process compatibility. C: explain material, quantity, manufacturing, assembly, tooling and quality drivers, including negative effects and volume boundary. Use existing Part/Opportunity IDs for ΔMAT, ΔVA, tooling and net effect in the same Should-Cost model; one measure may affect both MAT and VA if separately accounted. Released capacity is not automatically cash savings. D: evaluate handling, orientation, insertion, access, fastening, poka-yoke, rework and inspection in the existing action/control/defect cells. DFA Index requires supported time, N_min and reference data; photos and interface counts cannot establish actual cycle time.

@@ -299,3 +299,6 @@ E3 + 可信度中 = 文档存在，但可能针对别的年款；E2 + 可信度�
 3. **哪些结论暂不成立、卡在哪项证据**。
 
 不要用"整体表现优秀""具有较强竞争力"这类无证据评价。
+
+## Engineering content within the existing columns
+Do not add a fifth analysis table or extra A/B/C/D columns. Put per-metric comparability plus adjustment/assumptions in the comparison cell. Put the evidence→choice→mechanism/alternative→benefit/penalty→target candidate→test/pass-criterion chain in the insight cell. A uses function/interfaces and minimum-part candidates; B states Function/Constraints/Objective/Free variables; C links existing Part/Opportunity IDs and the common Should-Cost model or states no numerical analysis; D keeps the dependency DAG and places handling/access/error-proofing/rework/inspection in current columns. Missing target data permits only a candidate. Run benchmark_basis_check.py with --engineering-contract; its text checks do not certify engineering truth.

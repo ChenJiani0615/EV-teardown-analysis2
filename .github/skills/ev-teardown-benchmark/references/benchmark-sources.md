@@ -114,3 +114,6 @@
 
 拿不出标识（标准号、型号、文档名、报告名）的，就标 `〔模型先验，未核验〕`。
 这不是自贬，是让对方知道该在哪里投入核验成本。
+
+## Per-metric comparability
+Each comparison states directly comparable (直接可比), conditional (条件可比: adjustment equation and assumptions), or incomparable (不可比: route reference only, no ranking). Check function, voltage/power, technology, integrated scope, test conditions, quantities/price unit and year for each metric. Normalize only with a justified scaling model; missing data stays unknown. Prefer recent production/application evidence in the same scenario; one example is not prevalence or causality. Public Skill structure validation is not behavior validation.
