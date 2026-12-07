@@ -1,0 +1,2 @@
+CS Part,Price Low (CNY),Price Base (CNY),Price High (CNY),Price Type,Price Status,Price Basis,Source Date,Delivery Term,Basis Unit,Purchase Qty
+SYN-VALVE,12,19,31,Parametric Estimate,Estimated,Synthetic planning assumption: molded housing 3/5/8 + actuator 6/9/15 + assembly test delivery 3/5/8,2026-12-07,"finished piece, supplier operations included",CNY/piece,10000 planning assumption

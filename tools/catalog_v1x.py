@@ -22,6 +22,7 @@
 """
 from __future__ import annotations
 
+import math
 import csv
 from pathlib import Path
 
@@ -115,7 +116,7 @@ def load_catalog(path: Path | str | None = None) -> dict:
             "subtier_of": (r.get("Subtier Of") or "").strip(),
         }
         # ★ Use=Calibration 的行只做反查（反推模型是否合理），不参与补位定价
-        if row["use"].lower() == "calibration":
+        if row["use"].lower() != "fill":
             rows.append(row)
             by_key.setdefault(key, row)
             continue
@@ -218,7 +219,7 @@ def match_price(head: str, species: str, attrs: dict, ctx: dict,
     head_l = (head or "").strip().lower()
     hits = []
     for row in catalog["rows"]:
-        if row["use"].lower() == "calibration":
+        if row["use"].lower() != "fill":
             continue
         # ★ 计价单位纯度：`CNY/set` / `per set` 是**整套**计价边界，单件不得直接套用。
         #   目录里现存的 4 个 set 行（IGBT 功率模块整套 302–912、DC-Link 整套
@@ -228,6 +229,8 @@ def match_price(head: str, species: str, attrs: dict, ctx: dict,
         #   标注边界（见 workbook-spec.md「计价单位纯度」）。
         if (row["basis_unit"].lower() == "cny/set"
                 or row["qty_basis"].lower() == "per set"):
+            continue
+        if not all(isinstance(v, (int,float)) and math.isfinite(v) and v > 0 for v in (row["low"],row["high"])) or row["low"] > row["high"]:
             continue
         if not _species_ok(row, species):
             continue
@@ -302,6 +305,8 @@ def match_price(head: str, species: str, attrs: dict, ctx: dict,
         basis += f"；属性：{why}"
     if row["scope"]:
         basis += f"；Scope={row['scope']}"
+    if not (base is not None and math.isfinite(base) and 0 < low <= base <= high):
+        return None
     return {
         "method": method, "low": low, "high": high,
         "base": base if base is not None else (low + high) / 2,

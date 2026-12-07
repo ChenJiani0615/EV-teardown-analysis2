@@ -198,3 +198,7 @@
 16. **产品无关性回归**：换一个总成跑同一份清单，功能域分类不变，只有 Function 前缀变。
 17. 交付前用 Excel COM `CalculateFullRebuild` + 错误值扫描验收；openpyxl 能读 ≠ Excel 能开。
 18. 公式长度逐条 < 8192 字符（超长会被 Excel 判定文件损坏）。
+
+## Current executable contract (Phase 2)
+Appended BOM fields Valid Interval, Physical Mass per Unit (kg), Mass Boundary retain historical column positions. Valid Interval is a live Excel predicate checking positive ordered numeric L/B/H and quantity; Summary, PPT_EXPORT and Evidence consume it. PPC completeness also requires ordered numeric nonnegative VA scenarios. Counted In Total is contribution, never the coverage denominator; Row Type retains the selected boundary. Reference rows are separately disclosed. Physical mass multiplies quantity; absent or unconfirmed parent containment makes mass coverage unknown. No mass threshold proves price accuracy.
+The legacy unconditional evidence-input M1, direct by_key/token proxies and raw-material mass fallback are removed. Use=Fill, Species and Required Attribute are the sole catalog path; an unverified parent fallback is M5. Extreme missing prices stay blank and trigger Agent estimation, not zero or unrelated-family borrowing.

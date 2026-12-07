@@ -147,3 +147,24 @@ Tooling per Unit = 可摊销工装费 / 合格生命周期产量
 拿到供应商费率时先问口径，这一条比费率数值本身更影响结果。
 
 **设备费率是否已含折旧必须显式记录**（Phase 2A 任务 C）：1-Assumptions 里每个费率参数的"来源/说明"必须写明折旧口径（如"全包口径，含设备折旧"或"裸机口径，折旧另计"）。折旧已含在费率里时，工装 CapEx 只记模具/夹具/检具等一次性投入，**不得把设备购置费再单列一笔摊销**——那是对同一台设备的双重计价。折旧未含时，需另列设备折旧行并声明摊销年限与残值假设。
+
+## Engineering estimation input (M5, task-local)
+Separate component delivery prices (catalog), material parameters (PARAMS), process parameters and estimation methods (this Reference). Query permanent knowledge read-only during analysis; a single task estimate never becomes a permanent generic tier without engineering evidence review.
+
+Agent loop: inspect missing/weak/high-impact records → local catalog → public nonsensitive specification search → derive engineering scenarios if quotations unavailable → write --prices with exact Record ID → regenerate → independently check every interval, physical coverage and PPC boundary. No plausible basis means provisional partial, not a final delivery.
+
+| Object | Required model inputs and boundary |
+|---|---|
+| Metal housing/bracket | grade, net/input mass, utilization, recoverable scrap; casting/stamping/CNC and leak test separately; supplier delivery versus internal MAT/VA |
+| Plastic/seal | resin, volume×density or mass, cycle/cavities, tooling lifetime/volume, molding and finishing |
+| Fastener | thread/length, strength grade, coating, batch; material+cold heading+thread rolling+finish |
+| Bare PCB | area, layers, copper, substrate, special processing; PCBA adds components, SMT and testing exactly once |
+| Semiconductor/module | technology, voltage/current, die/discrete/module, package, substrate/interconnect/test; never raw mass pricing |
+| Magnetics | core grade/geometry, winding/copper, insulation, bobbin, potting, winding/assembly/test, power/frequency; no universal single-sample CNY/kg |
+| Connector/terminal/harness | full delivery scope, pins/current, shielding/sealing, terminal+housing, wire length/area, termination |
+| TIM/adhesive | actual paste/pad/film form, usage mass or area×thickness×density, loss, conversion and delivery scope |
+| Other | function→structure→materials→manufacturing route, justified assumptions per scenario |
+
+For each Low/Base/High propagate its own inputs, including yield and volume. Do not invent a universal ±10%. Record year, CNY/piece unit, purchasing quantity, scope, source/derivation, uncertainty and verification needs. Supplier processing included in delivered MAT is never added to internal VA. Do not add profit/tax/SG&A to PPC by default.
+
+Synthetic input: Price Type=Parametric Estimate; Price Status=Estimated; Basis Unit=CNY/piece; Source Date=2026; Delivery Term=finished piece; Price Basis='synthetic planning: material 4/6/9 + supplier process 3/5/8 + delivery 1/2/3'; Price Low/Base/High=8/13/20. Qty=2 gives MAT=16/26/40. These are demonstration assumptions, not market evidence. An explicit Base=13 must survive all exports.

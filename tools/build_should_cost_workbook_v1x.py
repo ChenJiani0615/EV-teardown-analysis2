@@ -47,6 +47,7 @@
 """
 from __future__ import annotations
 
+import math
 import argparse
 import csv
 import re
@@ -160,6 +161,8 @@ BOM_SPEC = [
     ("counted", "Counted In Total", 9), ("counted_amt", "Counted Amount", 13),
     ("counted_note", "Counted Note", 30),
     ("amt_low", "Amt Low", 10), ("amt_high", "Amt High", 10),
+    ("valid", "Valid Interval", 10), ("physical_mass", "Physical Mass per Unit (kg)", 12),
+    ("mass_status", "Mass Boundary", 16),
 ]
 
 PROC_SPEC = [
@@ -356,7 +359,8 @@ def load_prices(path: Path | None) -> dict[str, dict]:
                 "high": _f(r.get("Price High (CNY)")),
                 "basis": (r.get("Price Basis") or "").strip(),
                 "date": (r.get("Source Date") or "").strip(),
-                "deliv": (r.get("Delivery Term") or "").strip(),
+                "deliv": (r.get("Delivery Term") or r.get("Delivered Price Boundary") or "").strip(),
+                "unit": (r.get("Basis Unit") or "CNY/piece").strip(),
                 "purch_qty": (r.get("Purchase Qty") or "").strip(),
                 "tooling": (r.get("Tooling In Price") or "?").strip() or "?",
                 # P0-2 可选证据分级列（缺列 → 空串 = 未分级 = 默认真实报价）
@@ -634,67 +638,68 @@ def _name_candidates(head: str, catalog: dict) -> list[str]:
     return out
 
 
-def resolve_price(lf: dict, at: dict, ev: dict | None, catalog: dict) -> dict:
-    """取价顺序 M1 取证 → M2 材料影子 → M3/M4/M5 目录 → 质量轴 → M5 暂估代理。
+def valid_interval(low, base, high):
+    return all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0 for v in (low, base, high)) and low <= base <= high
 
-    `complete=True` 表示该单价已是**交付价**，不再产生工序行。
 
-    ★ P0-2（Reviewer 2026-12-07）：M1–M5 原有语义与优先级**保持不变**。
-      --prices 里带证据分级列的行按证据类型分流：
-      - 真实报价（无分级列，或 Price Type 为报价类）→ M1，语义不变；
-      - 参数估算 / 无依据假设 / 带明确推导的工程估价 → **M5**（规划暂估），
-        保留推导说明，显式 Base 原样使用，不冒充 M1；
-      - M5 输入与更可靠价格冲突时，**M1–M4 优先**（同一件号取证价/目录档
-        命中即覆盖 M5 输入——本函数的取价顺序天然保证：M1 分支在最前，
-        目录匹配在 M5 输入之前；M5 输入只在前面全部未命中时生效）。
-    """
-    # ---- M1 取证价（或按证据分级降为 M5 规划暂估）
-    if ev and (ev.get("low") or ev.get("high")):
-        lo = ev["low"] or ev["high"]
-        hi = ev["high"] or ev["low"]
-        # ★ P0-2：显式 Base 优先（有明确推导的工程估价 8/13/20 必须保留）；
-        #   仅上下限无 Base 时才用 pick_base（几何/算术均值）。
-        if ev.get("base") is not None:
-            base, tag = ev["base"], ""
-        else:
-            base, tag = pick_base(lo, hi)
-        parts = [ev.get("basis"), tag]
-        # ★ 分销价没有采购数量/阶梯价时不得折算，必须明说，不能默认"已经是成交价"
-        if not (ev.get("purch_qty") or "").strip():
-            parts.append("未完成产量归一（缺采购数量/阶梯价，按单件零售口径，未折算批量）")
-            fit = "取证·未归一"
-        else:
-            fit = "取证"
-        # ★ P0-2 证据类型闸门：Price Type / Price Class 表明这不是采购报价
-        #   （参数估算 / 无依据假设 / 工程估价）时，降为 M5 规划暂估——保留
-        #   推导说明与显式 Base，但**不冒充 M1**。无分级列的表（真实报价）
-        #   语义完全不变。
-        ptype = (ev.get("price_type") or "").strip().lower()
-        pclass = (ev.get("price_class") or "").strip().lower()
-        _QUOTATION_TYPES = ("quotation", "quote", "报价", "comparable market price",
-                            "comparable market", "采购报价", "supplier quote")
-        _ESTIMATE_TYPES = ("parametric", "estimate", "assumption", "unsupported",
-                           "工程估价", "规划暂估", "参数估算", "无依据假设")
-        is_quotation = (not ptype and not pclass) or any(
-            t in ptype for t in _QUOTATION_TYPES)
-        is_estimate = (not is_quotation) and (
-            any(t in ptype for t in _ESTIMATE_TYPES)
-            or pclass in ("d", "e", "class d", "class e"))
-        if is_estimate:
-            method = "M5"
-            fit = "规划暂估（证据分级 " + (ev.get("price_class") or "?") + "）"
-            parts.insert(0, "[规划暂估，非采购报价]")
-            parts.append("证据类型=" + (ev.get("price_type") or "未标注")
-                         + "，按 P0-2 不冒充 M1")
-        else:
-            method = "M1"
-        return {"method": method, "low": lo, "high": hi, "base": base,
-                "complete": True,
-                "basis": "；".join(x for x in parts if x),
-                "ev": "取证价表", "date": ev.get("date", ""), "deliv": ev.get("deliv", ""),
-                "purch_qty": ev.get("purch_qty", ""), "tooling": ev.get("tooling", "?"),
-                "tier": tag, "fit": fit, "reason": ""}
+def evidence_candidate(ev, at):
+    if not ev:
+        return None
+    lo, hi = ev.get("low"), ev.get("high")
+    base = ev.get("base")
+    if base is None and valid_interval(lo, lo, hi):
+        base = pick_base(lo, hi)[0]
+    if not valid_interval(lo, base, hi):
+        return None
+    if not ev.get("basis") or not ev.get("deliv") or not ev.get("date"):
+        return None
+    unit = ev.get("unit", "CNY/piece").lower()
+    if unit not in ("cny/piece", "cny/pc", "cny/pcs"):
+        return None
+    ptype = ev.get("price_type", "").strip().lower()
+    status = ev.get("price_status", "").strip().lower()
+    if status in ("invalid", "expired", "rejected", "superseded"):
+        return None
+    fit = at.get("attrs", {})
+    fit_pass = str(fit.get("fit_check", "")).lower() == "pass" and all(fit.get(k) for k in ("fit_function","fit_spec","fit_volume","fit_year","fit_scope","fit_evidence"))
+    quote = ptype in ("quotation", "quote", "supplier quote", "采购报价", "报价", "invoice", "contract")
+    # Legacy input requires identifiable quotation evidence, never an implicit M1.
+    legacy_quote = not ptype and any(t in ev["basis"].lower() for t in ("supplier quote", "quotation", "发票", "合同", "供应商报价"))
+    if (quote or legacy_quote) and ev.get("purch_qty") and status not in ("estimated", "assumed", "draft"):
+        method = "M1"
+    elif ptype in ("comparable market price", "comparable market") and fit_pass:
+        method = "M3"
+    elif ptype in ("parametric estimate", "unsupported assumption", "规划暂估", "工程估价") or fit_pass:
+        method = "M5"
+    else:
+        return None
+    return dict(method=method, low=lo, base=base, high=hi, complete=True,
+                basis=("[规划暂估，非采购报价] " if method == "M5" else "") + ev["basis"],
+                ev="取证价表", date=ev["date"], deliv=ev["deliv"], purch_qty=ev.get("purch_qty", ""),
+                tooling=ev.get("tooling", "?"), tier="", fit=method + "·证据输入", reason="")
 
+
+def resolve_price(lf, at, ev, catalog):
+    """Validate candidates once, then select M1 > M2 > M3/M4 > reasoned M5 > proxy M5."""
+    supplied = evidence_candidate(ev, at)
+    if supplied and supplied["method"] == "M1":
+        return supplied
+    default = _resolve_default(lf, at, catalog)
+    if valid_interval(default.get("low"), default.get("base"), default.get("high")):
+        if default["method"] in ("M2", "M3", "M4"):
+            return default
+        if supplied:
+            return supplied
+        return default
+    if supplied:
+        return supplied
+    if ev:
+        default["reason"] += "；输入价格未通过区间/证据/单位校验，须补价"
+        default["basis"] += "；" + default["reason"]
+    return default
+
+
+def _resolve_default(lf, at, catalog):
     # ---- M2 材料影子（仅自制候选；材料成本 ≠ 交付价 → complete=False）
     # ★ 硬闸门：没有名字/型号时 is_buy("") 恒为 False，会把**每一行**都当成自制件，
     #   于是 PCB 被按塑料价 25 元/kg 算成 0.58 元（EX90 真实清单上发生过）。
@@ -714,7 +719,7 @@ def resolve_price(lf: dict, at: dict, ev: dict | None, catalog: dict) -> dict:
     is_ee = (lf.get("group") or "").strip().lower().startswith("ee") or any(
         token in ee_text for token in ee_tokens)
     if (not is_buy(lf["name"]) and not is_ee
-            and (named or claims_make or has_splits)):
+            and (claims_make or at.get("bottomup"))):
         mat, why = material_cost(at.get("splits", {}), lf["net_weight"],
                                  lf.get("group", ""), lf.get("species", ""))
         if mat:
@@ -753,7 +758,7 @@ def resolve_price(lf: dict, at: dict, ev: dict | None, catalog: dict) -> dict:
                 basis = (f"[假设] 属性缺失({'.'.join(missing)})，按父档通用价 {hit['key']}；"
                          + basis)
                 fit = "父档回退（属性缺失）"
-        method = hit["method"]
+        method = "M5" if fit.startswith("父档回退") else hit["method"]
         # ★ 换算口径必须写进 Fit：目录行是 CNY/kg 或 CNY/m2 时，件价是**乘出来**的，
         #   不是目录直接给的件价；Anchor=envelope 的行更只是工程包络。读者必须一眼
         #   看出这一行是「同族档 + 换算」还是「同族档实测件价」。
@@ -784,173 +789,12 @@ def resolve_price(lf: dict, at: dict, ev: dict | None, catalog: dict) -> dict:
                 "tier": hit["tier"], "fit": fit,
                 "reason": ""}
 
-    # ---- 质量轴回退（CNY/kg × 净重；普通金属/塑料结构件唯一的兜底定价通道）
-    # ★ 主材族判定只看 species **首段**第一个 token：拆解清单 species 是
-    #   "主材在前、嵌件/紧固件/密封胶在后" 的逗号串。group 标「混合材料」或
-    #   首段带 "Unknown" 修饰词都不应据此拒绝——主材族依然确定（宁可粗，不可假）。
-    #   只有首段本身是 EE 类别/胶粘密封/磁件等非可称重材料时，才不能按 kg 兜底。
-    key = dominant_material_key(lf["group"], lf["species"])
-    row = catalog["by_key"].get(key) if key else None
-    if row and lf["net_weight"] and lf["net_weight"] > 0:
-        lo = row["low"] * lf["net_weight"]
-        hi = (row["high"] or row["low"]) * lf["net_weight"]
-        base, tag = pick_base(lo, hi)
-        return {"method": "M5", "low": lo, "high": hi, "base": base, "complete": True,
-                # ★ 质量轴是"件名测不出类别"时的兜底推断，一律算假设
-                "basis": (f"[兜底-质量轴] 件名无目录前缀命中，按主材族 {key} 交付价推算："
-                          f"{row['low']}–{row['high']} CNY/kg × {lf['net_weight']:.3f} kg"
-                          + (f"；{tag}" if tag else "")),
-                "ev": f"目录 {key}", "date": row["src_date"],
-                "deliv": "目录基准（交付价）", "purch_qty": "", "tooling": row["tooling"],
-                "tier": tag, "fit": "质量轴（主材族兜底）", "reason": ""}
-
-    # ---- M5 暂估代理：只在**存在同族目录档**时出价；无同族档一律 Unknown。
-    # ★ 绝不允许把不同功能、不同计价边界的零件混在一起取包络/中位数：
-    #   曾经「全目录按件价包络」让一颗绕线电感拿到 46.4 元/件、让一块 PCB 与
-    #   MOSFET 同价，区间宽到 2–912 元，既不可用又伪装成已出价。缺族就是缺族
-    #   —— 标 Unknown 并写明补什么，比伪造一个数字诚实（宁可粗，不可假；
-    #   假精度不如留白）。100% 覆盖率是**目标**，不是靠借价凑出来的验收条件。
-    cands = _name_candidates(head, catalog)
-    reasons = ["件名为空" if not head else "件名无目录前缀命中"]
-    if cands:
-        reasons[-1] = (f"件名命中父档 {'/'.join(cands)} 但未过闸门"
-                       f"（需补齐目录 Required Attribute 或补 species）")
-    if is_ee and (has_splits or claims_make):
-        reasons.append("EE 类别件（电子总成/端子/传感器等）即使给了材料分层也不按"
-                       "材料 kg 影子计价——其价值在功能与供应链，不在原料；"
-                       "分层仅作结构对照")
-    if not named and not claims_make and not has_splits:
-        reasons.insert(0, "清单无 Name 列且属性表未标自制件 / 未给材料分层，"
-                          "无法判定自制还是外购")
-    if key is None:
-        reasons.append(mass_axis_unpriced_reason(lf["group"], lf["species"]))
-    elif not (lf["net_weight"] and lf["net_weight"] > 0):
-        reasons.append("净重为 0，质量轴无法换算")
-    if not cands and key is None:
-        reasons.append(f"species=「{lf['species']}」未通过目录 Species Contains"
-                       f"（常见：目录只收 pcb/capacitor/connector 等具体族名，"
-                       f"配方代号如 FR4 不匹配）"
-                       if lf["species"] else "species 为空，目录父档无法通过 Species 闸门")
-    if key is None or (not named and not claims_make and not has_splits):
-        reasons.append("补什么：拆解分层称重（各材料 kg）填进属性表，"
-                       "并补型号 / 规格书 / 供应商报价")
-    else:
-        reasons.append("补什么：型号 / 规格书 / 供应商报价，或补拆解尺寸与层数")
-    clue = " ".join((lf.get("name") or "", lf.get("species") or "")).lower()
-    family = None
-    # ★ 紧固件必须**最优先**判定，且必须单独成族。目录里的紧固件前缀是
-    #   「pan head torx screw」，而真实拆解清单写的是「Washer Head Torx Screw」/
-    #   「Hexagonal Nut」——前缀命中不了，净重又为空，于是掉进
-    #   「跨类别按件价包络」，被按全目录中位计价。Aito M8 前逆变器首版就是这样
-    #   把 29 行紧固件算成 31.02 元/颗，占全口径 MAT 的 78%，整张成本表失效。
-    #   紧固件是唯一有「同族按件价」可用、又最容易掉进跨类别池的类别，必须前置。
-    _FASTENER_TOKENS = ("screw", "bolt", "stud", "rivet", "nut", "washer",
-                        "螺钉", "螺栓", "螺母", "垫圈", "铆钉")
-    if any(t in clue for t in _FASTENER_TOKENS):
-        family = "fastener_torx_unspec"
-    # ★ 族名 → 目录 Category Key。**这是唯一的分类事实源**：目录里没有该族时
-    #   就标 Unknown，绝不退回到「拿别的族凑一个价」。新增族只需在目录加行，
-    #   生成器不改（见 workbook-spec.md / SKILL.md 的同名条目）。
-    if not family:
-        # ★ P0-3（Reviewer 2026-12-07）：族匹配收紧——**多词 token 才是充分条件**。
-        #   单词 token（capacitor / sensor / terminal）会把不同族的件错拉进代理价：
-        #   - 裸 "capacitor" 会把铝电解/陶瓷电容拉进 film_cap_dclink（DC-Link 薄膜
-        #     电容族）——功能与采购对象都不同，不是同族；
-        #   - 裸 "sensor" 会把温度/位置传感器拉进 current_sensor_auto（电流传感器族）；
-        #   - "terminal" → connector_auto 已按 D4 撤销：端子与完整连接器是不同
-        #     采购对象，目录没有端子专属档，缺价走 AI 工程估价闭环（SKILL P0-1），
-        #     不硬造端子价格档。
-        #   只有 token 与目录族的**功能 + 采购对象 + 计价单位**都兼容时才允许映射。
-        for token, fam in (
-                # 薄膜电容族：必须出现多词特征（film / dclink / 薄膜），裸"电容"不映射
-                ("film capacitor", "film_cap_dclink"),
-                ("dclink capacitor", "film_cap_dclink"),
-                ("dc-link capacitor", "film_cap_dclink"),
-                ("link capacitor", "film_cap_dclink"),
-                ("薄膜电容", "film_cap_dclink"),
-                ("薄膜电容器", "film_cap_dclink"),
-                ("connector", "connector_auto"), ("连接器", "connector_auto"),
-                ("fuse", "fuse_ceramic"),
-                # 电流传感器族：必须出现 "current sensor" 多词特征，裸"sensor"不映射
-                ("current sensor", "current_sensor_auto"),
-                ("电流传感器", "current_sensor_auto"),
-                ("mosfet", "mosfet_discrete"),
-                # ★ 热界面材料必须走 thermal_paste（CNY/kg），否则 0.013 kg 的
-                #   导热垫会掉进跨类别按件池被按件价中位（31.02 元）计价。
-                ("thermal pad", "thermal_paste"), ("thermal paste", "thermal_paste"),
-                ("gap filler", "thermal_paste"), ("导热", "thermal_paste"),
-                ("thermally conductive", "thermal_paste")):
-            if token in clue:
-                family = fam
-                break
-        # ★ P0-6（Reviewer 2026-12-07）：功率磁件单点归一档（inductor_power_unspec）
-        #   已从目录删除——单点归一值不批准作为通用价格族。绕线电感/电抗器/变压器
-        #   不再由 token 表映射到任何族：有同类可靠档时仍可经目录前缀通道命中；
-        #   没有档则标 Unknown，走 AI 工程估价闭环（SKILL P0-1），不为凑覆盖率
-        #   追加不可靠目录行。
-    row = catalog.get("by_key", {}).get(family) if family else None
-    # ★ 计价单位纯度：CNY/set 是「整套」边界，单件不得直接套用（会把一套
-    #   IGBT 302–912 元、一套 DC-Link 91–234 元当成一颗的价）。目录里带
-    #   `Quantity Basis=per set` 或 `Basis Unit=CNY/set` 的行一律不参与单件定价。
-    if row is not None and (
-            row["basis_unit"].lower() == "cny/set"
-            or row["qty_basis"].lower() == "per set"):
-        row = None
-        reasons.append(f"目录族 {family} 只有整套（CNY/set）口径，"
-                       f"清单未给出套装边界，不能折算成单件价")
-    if row and row["basis_unit"].lower() in ("cny/piece", "cny/pcs", "cny/pc"):
-        lo, hi = row["low"], row["high"]
-        src = f"目录 {row['key']}（{row['source']}，{row['src_date']}，{row['price_year']} 年）"
-        fit = "类别代理，规格未核验"
-    elif (row and "/kg" in row["basis_unit"].lower()
-          and lf["net_weight"] and lf["net_weight"] > 0):
-        # ★ 同族目录行按 kg 计价时（如 thermal_paste 60–800 CNY/kg），必须按
-        #   净重换算，不能退到跨类别按件池。Aito M8 的 0.013 kg 导热垫曾因此
-        #   被按全目录中位算成 31.02 元/件（3 件 93 元），实际应为个位数。
-        lo = row["low"] * lf["net_weight"]
-        hi = row["high"] * lf["net_weight"]
-        src = (f"目录 {row['key']}（{row['source']}，{row['src_date']}，"
-               f"{row['price_year']} 年）；{row['low']}–{row['high']} CNY/kg "
-               f"× {lf['net_weight']:.3f} kg")
-        fit = "类别代理（按净重换算），规格未核验"
-    elif (row and "/m2" in row["basis_unit"].lower()
-          and lf["length"] and lf["width"]):
-        area = lf["length"] * lf["width"] / 1e6
-        lo = row["low"] * area
-        hi = row["high"] * area
-        src = (f"目录 {row['key']}（{row['source']}，{row['src_date']}，"
-               f"{row['price_year']} 年）；{row['low']}–{row['high']} CNY/m2 "
-               f"× {lf['length']:g}×{lf['width']:g} mm = {area:.4f} m2")
-        fit = "类别代理（按面积换算），规格未核验"
-    else:
-        # ★ 无同族档 / 有族但无可用计价基数 → **Unknown**。不借别的族的价格。
-        if row is not None:
-            why_no = (f"目录族 {family} 的计价基数（{row['basis_unit']}）"
-                      f"缺清单输入（净重/长宽），无法换算")
-        elif family:
-            why_no = f"目录无 {family} 价格族"
-        else:
-            why_no = "件名与材料种都识别不出所属价格族"
-        reasons.insert(0, why_no)
-        if not any(r.startswith("补什么：") for r in reasons):
-            reasons.append(f"补什么：为「{lf['name'] or lf['species']}」补供应商报价 / "
-                           f"型号规格书；若为通用件，在价格目录补一行有来源的"
-                           f"{family or '同类'}族档位（含计价单位与 Quantity Basis）")
-        basis = "[Unknown] 无同类价格族，不出价：" + "；".join(reasons)
-        # ★ Method 必须写 "未定价"（不是 "M5"）。写 M5 会让 4-Summary 与外部的
-        #   缺价计数（COUNTIFS(...,"未定价")）数到 0，从而把不完整 PPC 报成完整的。
-        return {"method": "未定价", "low": None, "high": None, "base": None,
-                "complete": False, "basis": basis,
-                "ev": "无同类价格族", "date": "", "deliv": "", "purch_qty": "",
-                "tooling": "?", "tier": "", "fit": "Unknown（无同类价格族）",
-                "reason": "；".join(reasons)}
-    base, tag = pick_base(lo, hi)
-    return {"method": "M5", "low": lo, "high": hi, "base": base,
-            "complete": True,
-            "basis": "[规划暂估，非采购报价] " + src + "；" + "；".join(reasons),
-            "ev": src, "date": row["src_date"] if row else "", "deliv": "暂估代理",
-            "purch_qty": "", "tooling": "?", "tier": tag, "fit": fit,
-            "reason": "；".join(reasons)}
+    # No by_key lookup or token-family proxy may bypass catalog constraints.
+    # Missing delivery price is an Agent pricing task, never raw-material price for EE.
+    reason = "无有效同族规格/交付边界候选；补功能、规格、单位、年份及有推导的工程估价"
+    return dict(method="未定价", low=None, base=None, high=None, complete=False,
+                basis="[Unknown] " + reason, ev="", date="", deliv="", purch_qty="",
+                tooling="?", tier="", fit="Unknown（无有效同族候选）", reason=reason)
 
 
 # ================================================================ 写表工具
@@ -1136,7 +980,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         at = input_record(attrs, lf)
         func, cat = function_category(lf["name"], lf["species"], prefix)
         gp = resolve_price(lf, at, input_record(prices, lf), catalog)
-        priced = gp["base"] is not None
+        priced = valid_interval(gp["low"], gp["base"], gp["high"]) and math.isfinite(lf["qty"]) and lf["qty"] > 0
         parent_present = bool(lf.get("parent") and lf["parent"] in present_ids
                               and lf["parent"] != lf["part"])
         counted = priced and not parent_present
@@ -1172,6 +1016,15 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
             f'=IF(AND(${B["counted"]}{r}="Y",ISNUMBER(${B["p_high"]}{r})),'
             f'${B["p_high"]}{r}*${B["qty"]}{r},"")',
         ]
+        valid_formula = (f'=IFERROR(AND(ISNUMBER({B["price"]}{r}),ISNUMBER({B["p_low"]}{r}),'
+                         f'ISNUMBER({B["p_high"]}{r}),{B["p_low"]}{r}>0,'
+                         f'{B["price"]}{r}>={B["p_low"]}{r},{B["price"]}{r}<={B["p_high"]}{r},'
+                         f'ISNUMBER({B["qty"]}{r}),{B["qty"]}{r}>0),FALSE)')
+        # Physical boundary is explicit: reference mass is unknown unless stated included.
+        mass_status = ("included in parent" if parent_present and any(t in lf.get("mass_basis", "").lower() for t in ("含在父", "included in parent"))
+                       else "unknown" if parent_present or lf["net_weight"] is None else "independent")
+        mass_formula = f'=IF(AND({B["mass_status"]}{r}="independent",ISNUMBER({B["netwt"]}{r})),{B["netwt"]}{r}*{B["qty"]}{r},"")'
+        values.extend([valid_formula, mass_formula, mass_status])
         write_body(ws2, r, values, "Estimated" if priced else "Unknown")
         for k in ("price", "p_low", "p_high", "counted_amt", "amt_low", "amt_high"):
             ws2[f"{B[k]}{r}"].number_format = MONEY
@@ -1254,7 +1107,9 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     MTH_B = f"'2-BOM'!${B['method']}$5:${B['method']}${bom_last}"
     FUNC_B = f"'2-BOM'!${B['func']}$5:${B['func']}${bom_last}"
     CAT_B = f"'2-BOM'!${B['cat']}$5:${B['cat']}${bom_last}"
-    KG_B = f"'2-BOM'!${B['netwt']}$5:${B['netwt']}${bom_last}"
+    KG_B = f"'2-BOM'!${B['physical_mass']}$5:${B['netwt']}${bom_last}"
+    VALID_B = f"'2-BOM'!${B['valid']}$5:${B['valid']}${bom_last}"
+    MASS_STATUS_B = f"'2-BOM'!${B['mass_status']}$5:${B['mass_status']}${phys_last}"
     FIT_B = f"'2-BOM'!${B['fit']}$5:${B['fit']}${bom_last}"
     rng = {"rt": RT_B, "amt": AMT_B, "m": MTH_B, "func": FUNC_B, "cat": CAT_B,
            "fit": FIT_B, "bom_last": bom_last}
@@ -1270,10 +1125,10 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     #   （预留行没有净重）。
     #   分子按 Method="未定价" 筛，与 A1 / subtotal_label 的缺价判据同一个。
     ws1.cell(row=derived_at["L_TOTAL_KG"], column=3,
-             value=f'=SUMIFS({KG_B},{RT_B},"汇总件")')
+             value=f'=SUM({KG_B})')
     ws1.cell(row=derived_at["L_TOTAL_KG"], column=3).number_format = KG
     ws1.cell(row=derived_at["L_UNPRICED_KG"], column=3,
-             value=f'=SUMIFS({KG_B},{RT_B},"汇总件",{MTH_B},"未定价")')
+             value=f'=SUMIFS({KG_B},{VALID_B},FALSE)')
     ws1.cell(row=derived_at["L_UNPRICED_KG"], column=3).number_format = KG
 
     fn = bom_last + 2
@@ -1538,29 +1393,29 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     #   且未定价 → PPC 仍不完整，不自动展开成子件汇总（D5）。
     b2b = block(ws4, b2["next"] + 1, "成本覆盖缺口（无同类价格族 = 不出价）", [
         ("未定价件数（应计入）",
-         f'=COUNTIFS({rt_rng},"汇总件",{m_rng},"未定价")',
+         f'=COUNTIFS({rt_rng},"汇总件",{VALID_B},FALSE)',
          "完整性分母 = 应计入件（汇总件）；这些行没有单价、不计入任何合计，"
          "列在待取证清单里", "Unknown"),
         ("未定价占比（按应计入件数）",
          f'=IF(COUNTIF({rt_rng},"汇总件")=0,"",'
-         f'COUNTIFS({rt_rng},"汇总件",{m_rng},"未定价")/COUNTIF({rt_rng},"汇总件"))',
+         f'COUNTIFS({rt_rng},"汇总件",{VALID_B},FALSE)/COUNTIF({rt_rng},"汇总件"))',
          "按应计入件数；件数小不代表缺口小", "Calculated"),
         ("未定价质量（kg/台）", f'={ref["L_UNPRICED_KG"]}',
          "净重 × Qty，只对汇总件求和；不用 Total Weight 字段（拆解表里语义不一致）",
          "Calculated"),
         ("质量覆盖（物理层级，非成本口径）",
-         f'=IF({ref["L_TOTAL_KG"]}=0,"",1-{ref["L_UNPRICED_KG"]}/{ref["L_TOTAL_KG"]})',
+         f'=IF(OR({ref["L_TOTAL_KG"]}=0,COUNTIF({MASS_STATUS_B},"unknown")>0),"",1-{ref["L_UNPRICED_KG"]}/{ref["L_TOTAL_KG"]})',
          "1 − 未定价质量 ÷ 汇总件质量；按净重×每总成数量、独立物理层级去重，"
          "不等同成本计入层级；判断小计可用性的主口径", "Calculated"),
         ("其中 Fit = Unknown（无同类价格族）",
          f'=COUNTIFS({rt_rng},"汇总件",{fit_rng},"Unknown*")',
          "其余未定价行为净重/尺寸缺失，补拆解数据即可出价", "Unknown"),
         ("全实物行覆盖（含参考件）",
-         f'=COUNTIFS({rt_rng},"<>预留",{m_rng},"<>未定价")/COUNTIF({rt_rng},"<>预留")',
+         f'=COUNTIFS({rt_rng},"<>预留",{VALID_B},TRUE)/COUNTIF({rt_rng},"<>预留")',
          "参考件缺价不阻断 PPC 完整性，但单独披露：全实物行（含参考件）有价占比；"
          "参考件仍需规划参考价", "Unknown"),
         ("参考件缺价数",
-         f'=COUNTIFS({rt_rng},"参考件",{m_rng},"未定价")',
+         f'=COUNTIFS({rt_rng},"参考件",{VALID_B},FALSE)',
          "父件已计入而参考子件未定价的行数；不进完整性分母，进规划参考价队列",
          "Unknown"),
         ("PPC 口径", None,
@@ -1581,8 +1436,10 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     ws4[f"B{r_fullcov}"].number_format = PCT
     ws4[f"B{r_unp_kg}"].number_format = KG
     # ★ 一句话成品串：缺价行数由公式实时计数，与 A1 同口径，永远不可能写死
+    va_valid = "AND(" + ",".join(f"ISNUMBER({VA_TOTAL[k]})" for k in ("low","base","high")) + f",{VA_TOTAL['low']}>=0,{VA_TOTAL['base']}>={VA_TOTAL['low']},{VA_TOTAL['high']}>={VA_TOTAL['base']})"
+    complete_check = f"AND(B{r_unp}=0,{va_valid})"
     ws4[f"B{r_ppc_cal}"] = (
-        f'=IF(B{r_unp}=0,"完整 PPC（PPC = MAT + VA）",'
+        f'=IF(AND(B{r_unp}=0,{va_valid}),"完整 PPC（PPC = MAT + VA）",'
         f'"不完整 PPC（PPC = MAT + VA，缺价 "&B{r_unp}&" 件未计入，'
         f'按质量覆盖 "&TEXT(B{r_cover},"0.0%")&"）")')
     ws4[f"B{r_ppc_cal}"].font = BOLD_FONT
@@ -1752,7 +1609,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     ppt = [
         # ★ P0-4：completeness 只看**应计入件**（汇总件）的缺价；参考件缺价不阻断
         #   完整性，另见 ref_unpriced_n / full_row_coverage。
-        ("completeness", f'=IF(COUNTIFS({rt_rng},"汇总件",{m_rng},"未定价")=0,"complete","partial")',
+        ("completeness", f'=IF({complete_check},"complete","partial")',
          "应计入件价格覆盖率；可信度另看 m5_reserve_share 与 level"),
         # ★ 图表标题要用的**成品字符串**：不靠人去拼，避免在 PPT 里手写错口径。
         #   partial 时的缺价件数与完整串一律取自 B{r_ppc_cal}，与 4-Summary 同源。
@@ -1802,10 +1659,10 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     #   另在全实物行覆盖披露行单独给出。
     ws4["A1"] = (
         f'="清单 "&COUNTIF({rt_rng},"汇总件")&" 个应计入件,已出价 "'
-        f'&COUNTIFS({rt_rng},"汇总件",{m_rng},"<>未定价")&",待补 "'
-        f'&COUNTIFS({rt_rng},"汇总件",{m_rng},"未定价")'
+        f'&COUNTIFS({rt_rng},"汇总件",{VALID_B},TRUE)&",待补 "'
+        f'&COUNTIFS({rt_rng},"汇总件",{VALID_B},FALSE)'
         f'&IF(B{r_unp}=0,";","(按质量覆盖 "&TEXT(B{r_cover},"0.0%")&");")'
-        f'&IF(B{r_unp}=0,"完整 PPC ","不完整 PPC ")&" "'
+        f'&IF({complete_check},"完整 PPC ","不完整 PPC ")&" "'
         f'&TEXT(B{r_ppc},"#,##0")&" 元/台(区间 "&TEXT(B{r_plo},"#,##0")'
         f'&"–"&TEXT(B{r_phi},"#,##0")&"),其中 M5 与预留占 "&TEXT({nonanch},"0.0%")&"。"'
     )
@@ -1928,26 +1785,19 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         ("[宽>10×] 清单", f"{len(wide)} 行区间宽于 10×",
          "2-BOM Unit Price Basis 含 [宽>10×]", "Estimated", "低", "MAT",
          "先用可见属性拆子档；拆不开再补取证", ""),
-        ("出价覆盖", f"{n_priced}/{len(parts)} 个实物行有数值单价；"
-                     f"其中 {len(m5_parts)} 行 M5，出价完整不等于报价可靠",
+        ("出价覆盖", f"='4-Summary'!B{r_fullcov}",
          "2-BOM Price Method / Unit Price", "Calculated", "按方法分级", "MAT",
          "优先核实高金额、高宽度的 M5 件", ""),
         # ★ 缺族就标 Unknown，不为凑覆盖率为缺族件借别的族的价格。
         #   代价是合计变成不完整小计，因此本行与 4-Summary「成本覆盖缺口」同源披露。
         # ★ P0-4/P0-5：完整性分母 = 应计入件（汇总件）；质量覆盖按物理层级独立去重，
         #   参考件质量已含在父件净重里，不重复计入。
-        ("未定价（无同类价格族）",
-         f"{n_unpriced_should} 个应计入件不出价（另有 {n_unpriced_ref} 个参考件缺价，"
-         f"不阻断完整性）；质量缺口 {mass_unpriced:.3f} / {mass_total:.3f} kg"
-         f"（质量覆盖 {mass_cover_pct:.1%}，物理层级）；其中 Fit=Unknown（无同类价格族）"
-         f"{n_no_family} 行" + (f"，缺族：{'、'.join(missing_fams)}" if missing_fams else ""),
-         "2-BOM Fit Check / Unit Price / Counted In Total",
-         "Unknown", "无", "MAT",
-         "补什么：为这些件补供应商报价或型号规格书；若是通用件，"
-         "在价格目录补一个有来源的同族档位（含计价单位与 Quantity Basis）", ""),
+        ("价格与 PPC 完整性", f"='4-Summary'!B{r_ppc_cal}",
+         "4-Summary / Valid Interval", "Calculated", "按证据", "MAT/VA",
+         "缺价先定向取证，后工程估价回填；参考件另补", ""),
         ("质量覆盖口径",
          f"质量覆盖 = 1 − 未定价质量 ÷ 汇总件质量（净重 × 每总成数量，独立物理层级去重）；"
-         f"参考件质量 {mass_ref:.3f} kg 已含在父件净重里，不重复计入；"
+         f"参考件质量 {mass_ref:.3f} kg；未证实包含关系时质量覆盖显示未知；"
          f"{n_zero_kg} 个应计入件净重为 0/缺失（不计入质量分母，件数口径仍覆盖）",
          "1-Assumptions L_TOTAL_KG / L_UNPRICED_KG + 4-Summary 质量覆盖行",
          "Calculated", "中", "MAT",
