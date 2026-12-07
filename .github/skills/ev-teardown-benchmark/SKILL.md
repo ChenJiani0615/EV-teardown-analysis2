@@ -14,7 +14,7 @@ description: "从汽车电子总成拆解照片、零件清单和工程资料做
 | 数据质量、质量占比、父子件或字段核对 | 清单核查 | 核查结果与问题清单 |
 | 工程对标和设计启发 | 四表分析 | xlsx（一页签一表）+ Markdown 源文件 |
 | 单件或总成成本、敏感性、降本 | Should-Cost | 可复算 xlsx |
-| 汇报 | 先确定所需分析，再排版 | 按要求做 PPT；12 页参考稿仅在指定时使用 |
+| 汇报 | 先确定所需分析，再按固定模板排版 | HTML 离线报告；现有 PPT 仅按要求使用，暂不重构 |
 
 已有资料能确定对象时直接工作。车型、年款、配置、桥位、总成边界中缺少某项，记录未知及受影响的结论；只有它阻止计算或识别时才询问。无照片可做清单与价格分析，无报价可做明确标注的估算。输入和输出不要求同时包含四表与 Should-Cost。
 
@@ -119,4 +119,4 @@ python tools/build_should_cost_workbook_v1x.py --bom <叶件.csv> --out <结果.
 1. 核对件号、数量、层级和证据主表；每个事实/推断可回溯。
 2. 四表核对比较对象、来源、因果边界、工艺先后；运行适用的门禁；交付的 xlsx 与 md 源文件同源，不各自手改。
 3. 成本表核对每个实物件 Low/Base/High、计入层级、预留抵扣、`PPC=MAT+VA`、区间与透视闭合差。
-4. 仅对用户要求的交付物排版；PPT 图表与工作簿同口径。参考稿见 [ppt-template.md](./references/ppt-template.md)。
+4. HTML 使用 tools/build_benchmark_html.py 读取 Excel；调用及展示 JSON 契约见 output-template.md。模型只写带行引用的英文洞察，不写 HTML/CSS/JS。仅对用户要求的交付物排版；PPT 图表与工作簿同口径。参考稿见 [ppt-template.md](./references/ppt-template.md)。
