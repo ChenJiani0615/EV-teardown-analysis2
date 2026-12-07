@@ -28,6 +28,10 @@ python tools/export_report.py <四表.md> --append-to <should-cost.xlsx> --sheet
 ```markdown
 ## 0. 对象、证据范围与关键不确定项
 
+Product ID: <与 Should-Cost --product-id 完全一致的产品ID>
+
+Scope ID: <与 Should-Cost --scope-id 完全一致的分析范围ID>
+
 **对象**〔工程输入〕：<车型> <年款> <配置> <桥位/位置> <总成>。
 **边界**〔工程推断〕：...
 **证据**〔资料事实〕：共 N 个件号，合计 X.XXX kg；数据来源 = <照片／CS 字段／CSV／工程说明>。
@@ -309,6 +313,8 @@ Fixed template: tools/templates/benchmark.html. Shared interface: sibling .json,
 Eight numbered analysis sections always appear in the prescribed order. Missing analysis/image stays visibly not provided. BOM/process evidence expands without truncation. Search filters tables; responsive tables scroll; print expands evidence. Local CSS/JS only, restrictive CSP, HTML/JSON escaping, no external runtime/network. No PDF is produced automatically.
 Synthetic examples: tests/fixtures/system/*-benchmark.md and *-bom/*-prices.csv. Generate Excel with export_report.py and v1x, then HTML. Fresh openpyxl workbooks have no formula cache: this is intentionally reported as unavailable until Excel recalculates. tests/test_system_html.py separately constructs literal synthetic cached-contract workbooks to verify numeric extraction without claiming Excel recalculation. Do not use those constants as production pricing.
 
-Workbook identity: Should-Cost core properties identifier/subject carry product_id/scope_id from src_names (product label is the legacy fallback). Benchmark 0-Scope accepts explicit Product ID and Scope ID as label/value cells or single-line label: value. Two supplied known identities/scopes must match or report generation fails. Missing metadata is prominently unverified, never inferred from filenames. These identifiers are analysis inputs, not new cost parameters.
+Workbook identity: Should-Cost core properties identifier/subject carry product_id/scope_id from src_names (display --product is not an identity fallback). Benchmark 0-Scope accepts explicit Product ID and Scope ID as label/value cells or single-line label: value. Two supplied known identities/scopes must match or report generation fails. Missing metadata is prominently unverified, never inferred from filenames. These identifiers are analysis inputs, not new cost parameters.
 
 Summary presents readable PPC/coverage/confidence KPIs and a few complete engineering findings; source tables remain in the dedicated sections/evidence expansions. KPI labels carry CNY/unit or percentages, never raw export keys. Reproduce the stronger multi-part test with `python tests/test_review_integration.py --out <local-output> --excel`: each of the two fictional assemblies has six positions, a purchased parent/reference child and mixed M1/M2/M4/M5. Synthetic M1/M4 inputs are test facts, not actual market quotations.
+
+正式 CLI 身份调用：`python tools/build_should_cost_workbook_v1x.py --bom <bom.csv> --out <cost.xlsx> --product <display-name> --product-id <Product-ID> --scope-id <Scope-ID>`。0-Scope 使用上方骨架的同一对明文字段，再由 `export_report.py <benchmark.md> --xlsx <benchmark.xlsx> --alias-names` 导出。旧输入可不传身份，但报告标未核实。未知身份时删相应模板行，不能保留尖括号占位符或把 unknown 当已核实ID。

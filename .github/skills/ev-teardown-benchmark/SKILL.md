@@ -7,7 +7,7 @@ description: "从汽车电子总成拆解照片、零件清单和工程资料做
 
 ## 选择工作路径
 
-只执行用户需要的路径；共享一份件号与证据主表。输出格式不决定分析范围。
+只执行用户需要的路径；共享一份件号与证据主表。输出格式不决定分析范围。四表与成本表共同交付时，先确定同一对 Product ID / Scope ID：在 Benchmark 的 0-Scope 明文记录，并向正式 v1x CLI 传 --product-id / --scope-id；--product 仅为显示名称。身份确实未知时省略相应字段/参数，HTML 必须提示未核实，不用文件名或占位符冒充身份。
 
 | 诉求 | 工作 | 默认交付 |
 |---|---|---|
@@ -107,7 +107,7 @@ Python 联网与模型 API 均不需要；估价是 Agent 在会话内完成的�
 在仓库根目录运行生成器：
 
 ```bash
-python tools/build_should_cost_workbook_v1x.py --bom <叶件.csv> --out <结果.xlsx> [--attrs <属性.csv>] [--prices <取证价.csv>] [--product <产品名>]
+python tools/build_should_cost_workbook_v1x.py --bom <叶件.csv> --out <结果.xlsx> [--attrs <属性.csv>] [--prices <取证价.csv>] [--product <产品名>] [--product-id <显式产品ID>] [--scope-id <显式范围ID>]
 ```
 
 交付时把**价格完整性**与**可信度**分开：Agent 按自主估价工作流补价后，应计入件出价覆盖率目标是 **100%**；必须单列 M5 与预留金额占比、**未定价件数与按质量计的覆盖率（物理层级，非成本口径）**、关键件的取价等级、区间宽度、数量假设、Top-N 排名在 Low/High 下是否稳定。有应计入件缺有效区间或必要 VA 不可用时总成只能是**不完整 PPC**，不得描述成完整 PPC。M5 占比高时可以给总成规划区间，但不把单件排序写成确定结论。需要对外报价时另建 SG&A、利润、税费等桥接，不混进 PPC。生成器与目录是实际执行口径；若文档与代码冲突，先核对并修复两者。

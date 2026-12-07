@@ -778,7 +778,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     prefix = func_prefix_for(product, func_prefix)
 
     wb = Workbook()
-    wb.properties.identifier = sn.get("product_id") or product
+    wb.properties.identifier = sn.get("product_id")
     wb.properties.subject = sn.get("scope_id")
     wb.remove(wb.active)
     bom_labels, bom_widths, B = make_cols(BOM_SPEC)
@@ -1803,7 +1803,9 @@ def main() -> int:
     ap.add_argument("--prices", help="取证价 CSV（可选，M1）")
     ap.add_argument("--opps", help="降本机会 CSV（可选）")
     ap.add_argument("--catalog", help="价格目录 CSV（默认 v1x 目录）")
-    ap.add_argument("--product", default="Product")
+    ap.add_argument("--product", default="Product", help="显示名称，不作为已核验产品身份")
+    ap.add_argument("--product-id", default=None, help="与 Benchmark 0-Scope 相同的显式 Product ID")
+    ap.add_argument("--scope-id", default=None, help="与 Benchmark 0-Scope 相同的显式 Scope ID")
     ap.add_argument("--function-prefix", default=None)
     ap.add_argument("--no-catalog-fill", action="store_true",
                     help="已废弃；逐件必须出价，本地目录始终用于补价")
@@ -1822,7 +1824,7 @@ def main() -> int:
         prices=load_prices(Path(a.prices) if a.prices else None),
         catalog=catalog,
         opps=load_opps(Path(a.opps) if a.opps else None),
-        src_names={"leaves": Path(a.bom).name},
+        src_names={"leaves": Path(a.bom).name, "product_id": a.product_id, "scope_id": a.scope_id},
         func_prefix=a.function_prefix,
     )
     print("OK", info)
