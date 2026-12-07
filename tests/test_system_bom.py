@@ -57,6 +57,26 @@ class IdentityTests(unittest.TestCase):
             self.assertEqual(rows[0]['Parent Record ID'],'ROW-4')
             self.assertEqual(rows[1]['Record Role'],'unexpanded assembly')
             self.assertIn(b'input=3',run.stdout)
+            from build_should_cost_workbook_v1x import load_attrs,load_prices,build
+            from openpyxl import load_workbook
+            leaves=load_leaves(out)
+            self.assertEqual([r['part'] for r in leaves],['A','B'])
+            self.assertEqual([r['record_id'] for r in leaves],['ROW-5','ROW-6'])
+            attrs=d if isinstance(d,Path) else Path(d)
+            attrfile=attrs/'legacy-attrs.csv';pricefile=attrs/'legacy-prices.csv'
+            attrfile.write_text('CS Part,Procurement Object,AL (kg)\nA,自制件,0.1\n',encoding='utf-8')
+            pricefile.write_text('CS Part,Price Low (CNY),Price Base (CNY),Price High (CNY),Price Type,Price Basis,Source Date,Delivery Term,Purchase Qty\nB,10,13,20,Quotation,synthetic supplier quotation,2026-12-07,finished piece,1000\n',encoding='utf-8')
+            cost=attrs/'cost.xlsx';build(leaves,cost,attrs=load_attrs(attrfile),prices=load_prices(pricefile),catalog=dict(rows=[],by_key={},by_parent={}))
+            wb=load_workbook(cost);ws=wb['2-BOM'];headers={c.value:c.column for c in ws[4]}
+            self.assertEqual([ws.cell(r,headers['Part No']).value for r in [5,6]],['A','B'])
+            self.assertEqual([ws.cell(r,headers['Price Method']).value for r in [5,6]],['M2','M1'])
+            self.assertEqual(ws.cell(5,headers['Record ID']).value,'ROW-5')
+            self.assertEqual(ws.cell(5,headers['Parent Part No']).value,'P')
+            wb.close()
+
+    def test_per_parent_outside_leaf_scope_is_blocked(self):
+        with self.assertRaisesRegex(ValueError,'missing parent'):
+            self.load([{'CS Part':'A','Record ID':'ROW-5','Quantity':'2','Quantity Basis':'per parent','Parent Part No':'P','Parent Record ID':'ROW-4'}])
 
     def test_standard_positions_do_not_generate_prices(self):
         root=Path(__file__).resolve().parents[1]

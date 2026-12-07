@@ -162,6 +162,8 @@ BOM_SPEC = [
     ("amt_low", "Amt Low", 10), ("amt_high", "Amt High", 10),
     ("valid", "Valid Interval", 10), ("physical_mass", "Physical Mass per Unit (kg)", 12),
     ("mass_status", "Mass Boundary", 16),
+    ("record_id", "Record ID", 20), ("parent_part", "Parent Part No", 20),
+    ("parent_record", "Parent Record ID", 20),
 ]
 
 PROC_SPEC = [
@@ -233,7 +235,7 @@ def load_leaves(path: Path) -> list[dict]:
         for source_row, r in enumerate(csv.DictReader(f), start=2):
             raw_qty = _f(r.get("Quantity"))
             qty = raw_qty if raw_qty is not None and raw_qty > 0 else 1.0
-            raw_part = (r.get("Record ID") or r.get("CS Part") or "").strip()
+            raw_part = (r.get("CS Part") or "").strip()
             tw = _f(r.get("Total Weight (kg)"))
             pw = _f(r.get("Part Weight"))
             if pw is None:
@@ -926,7 +928,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         mass_status = ("included in parent" if parent_present and any(t in lf.get("mass_basis", "").lower() for t in ("含在父", "included in parent"))
                        else "unknown" if parent_present or lf["net_weight"] is None else "independent")
         mass_formula = f'=IF(AND({B["mass_status"]}{r}="independent",ISNUMBER({B["netwt"]}{r})),{B["netwt"]}{r}*{B["qty"]}{r},"")'
-        values.extend([valid_formula, mass_formula, mass_status])
+        values.extend([valid_formula, mass_formula, mass_status,
+                       lf.get('record_id', lf['part']), lf.get('parent',''), lf.get('parent_record','')])
         write_body(ws2, r, values, "Estimated" if priced else "Unknown")
         for k in ("price", "p_low", "p_high", "counted_amt", "amt_low", "amt_high"):
             ws2[f"{B[k]}{r}"].number_format = MONEY
