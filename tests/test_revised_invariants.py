@@ -130,7 +130,8 @@ def main():
         labels = {va.cell(row, 1).value: row for row in range(1, va.max_row + 1)}
         total_formula = va.cell(labels["VA 合计"], 4).value
         assert f"D{labels['MOH（VA 内部拆分，不叠加）']}" not in total_formula
-        assert total_formula.endswith(f":D{labels['MOH（VA 内部拆分，不叠加）'] - 1})")
+        assert total_formula.startswith("=IF(AND(") and "ISNUMBER(" in total_formula
+        assert f"D{labels['PDC + PDOH + PAC（L2 比例，只覆盖无 L0 工序的 MAT）']}" in total_formula
         summary = wb["4-Summary"]
         exports = {summary.cell(row, 1).value: summary.cell(row, 2).value
                    for row in range(1, summary.max_row + 1)}

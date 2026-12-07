@@ -87,7 +87,7 @@ def parse_cost(book):
         if not number(get(k)):issues.append(k+': critical cache unavailable; recalculate and save in Excel')
     rows=book['sheets'].get('2-BOM',[])
     header=next((r for r in rows if 'Qty per Unit' in values(r)),None)
-    records=[];physical=[];missing=0;ref_missing=0;amounts={k:[] for k in ('low','base','high')}
+    records=[];bom_by_row={};physical=[];missing=0;ref_missing=0;amounts={k:[] for k in ('low','base','high')}
     if header:
         headers=values(header)
         required={'Part No','Row Type','Qty per Unit','Price Low','Unit Price (= Base)','Price High','Counted In Total','Counted Amount','Amt Low','Amt High'}
@@ -117,7 +117,7 @@ def parse_cost(book):
                     if number(amount):amounts[scenario].append(amount)
                 elif amount not in (None,''):
                     issues.append(f'BOM row {row["row"]}: excluded {col} must be blank')
-            records.append(r)
+            records.append(r);bom_by_row[row["row"]]=r
     else:issues.append('BOM header unavailable')
     if not physical:issues.append('No physical BOM records to validate coverage')
     else:check_equal(get('full_row_coverage'),sum(physical)/len(physical),'Full physical-row coverage')
@@ -126,6 +126,52 @@ def parse_cost(book):
     required_count=sum(r.get('Row Type')=='汇总件' for r in records)
     if 'unpriced_share' in export and required_count:check_equal(get('unpriced_share'),missing/required_count,'Required unpriced share')
     check_equal(get('mat_full'),sum(amounts['base']),'MAT counted amount')
+    process_issues=[];previous={}
+    process_rows=book['sheets'].get('3-ProcessCost',[])
+    process_header=next((r for r in process_rows if 'Step Direct (CNY)' in values(r)),None)
+    if process_header:
+        ph=values(process_header)
+        params={values(r)[0]:values(r)[2] for r in book['sheets'].get('1-Assumptions',[]) if len(values(r))>2}
+        for row in process_rows:
+            v=values(row)
+            if row['row']<=process_header['row'] or not v or not number(v[0]):continue
+            step={k:v[i] if i<len(v) else None for i,k in enumerate(ph) if k}
+            source=bom_by_row.get(step.get('Source BOM Row'))
+            if source is None:
+                matches=[r for r in records if r.get('Part No')==step.get('Part No') and r.get('Row Type')!='预留']
+                source=matches[0] if len(matches)==1 else None
+            if source is None or source.get('Part No')!=step.get('Part No'):
+                process_issues.append('Process source BOM identity is missing or ambiguous');continue
+            active=source.get('Counted In Total')=='Y' and source.get('Row Type')=='汇总件' and interval(source.get('Price Low'),source.get('Unit Price (= Base)'),source.get('Price High'))
+            if 'Included In PPC' in ph and step.get('Included In PPC') is not active:
+                process_issues.append('Process contribution differs from live BOM validity')
+            if not active:continue
+            y=step.get('Step Yield');direct=step.get('Step Direct (CNY)');cumul=step.get('Cumulative Cost (CNY)')
+            valid_y=number(y) and 0<y<=1
+            if step.get('Site')=='subcontract':
+                rate=params.get('PLATE_PRICE');mass=source.get('Net Weight (kg)')
+                valid_inputs=all(number(x) and x>0 for x in (rate,mass)) and valid_y
+                raw=rate*mass if valid_inputs else None
+            else:
+                cycle=step.get('Cycle (s)');rate=step.get('Machine Rate');cons=step.get('Consumable')
+                valid_inputs=all(number(x) and x>0 for x in (cycle,rate)) and number(cons) and cons>=0 and valid_y
+                raw=cycle/3600*rate+cons if valid_inputs else None
+            key=step.get('Source BOM Row') or step.get('Part No')
+            prev=previous.get(key)
+            valid=valid_inputs and number(direct) and direct>=0 and number(cumul) and cumul>=0
+            if valid:
+                valid=math.isclose(direct,raw/y,rel_tol=1e-9,abs_tol=1e-6)
+                if step['Step']==1:expected=direct
+                elif prev and prev[0]==step['Step']-1 and prev[2]:expected=direct+prev[1]/y
+                else:valid=False;expected=None
+                if valid:valid=math.isclose(cumul,expected,rel_tol=1e-9,abs_tol=1e-6)
+            if any(label in ph and step.get(label) is not True for label in ('Step Inputs Valid','Route Valid','Required Step Valid')):valid=False
+            previous[key]=(step['Step'],cumul,valid)
+            if not valid:process_issues.append(f'Process row {row["row"]}: selected L0 incomplete; repair inputs, no implicit L2 fallback')
+    process_valid=not process_issues
+    issues.extend(process_issues)
+    if 'process_status' in export and get('process_status')!=('complete' if process_valid else 'partial'):
+        issues.append('Process status conflicts with selected L0 validity')
     va_rows=[values(r) for r in book['sheets'].get('3-ProcessCost',[]) if values(r)[0]=='VA 合计']
     va=va_rows[0][2:5] if len(va_rows)==1 else []
     va_valid=len(va)==3 and all(number(x) and x>=0 for x in va) and va[0]<=va[1]<=va[2]
@@ -136,7 +182,7 @@ def parse_cost(book):
             check_equal(get(key),sum(amounts[('low','base','high')[i]])+va[i],key)
     if all(number(get(k)) for k in ('ppc_low','ppc_base','ppc_high')) and not interval(get('ppc_low'),get('ppc_base'),get('ppc_high')):
         issues.append('Invalid PPC interval')
-    expected_status='complete' if missing==0 and va_valid else 'partial'
+    expected_status='complete' if missing==0 and va_valid and process_valid else 'partial'
     if get('completeness')!=expected_status:issues.append('Completeness conflicts with required BOM/VA boundary')
     available=not issues
     return dict(export=export,available=available,status=expected_status if available else 'unavailable',

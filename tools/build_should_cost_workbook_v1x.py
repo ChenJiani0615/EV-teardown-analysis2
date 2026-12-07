@@ -174,6 +174,9 @@ PROC_SPEC = [
     ("cons", "Consumable", 11), ("yld", "Step Yield", 9),
     ("direct", "Step Direct (CNY)", 13), ("cumul", "Cumulative Cost (CNY)", 14),
     ("is_last", "Is Last Step (Y/N)", 11), ("strength", "Route Strength", 12),
+    ("input_valid", "Step Inputs Valid", 12), ("chain_valid", "Route Valid", 12),
+    ("active", "Included In PPC", 12), ("ready", "Required Step Valid", 14),
+    ("bom_row", "Source BOM Row", 12),
 ]
 
 VA_SPEC = [
@@ -1105,38 +1108,45 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
             raise ValueError("process scenario factors require process_scenario_basis")
         process_total([([0]*n, [step[-1] for step in p["steps"]], p["qty"])])
         for i, (proc, cat, cycle, rate_pid, ops, cons, yld) in enumerate(p["steps"], start=1):
+            yc=f'${P3["yld"]}{pr}'
+            common=f'ISNUMBER({yc}),{yc}>0,{yc}<=1'
             if rate_pid is None:
-                # 外协：单价 × 基数 ÷ 良率，不走设备费率
-                kg = p["net_weight"] or 0.0
-                direct = (f'=IF({ref["PLATE_PRICE"]}*{kg:.6f}=0,"",'
-                          f'{ref["PLATE_PRICE"]}*{kg:.6f}/{yld})')
-                rate_cell, rate_basis = None, "外协：单价 × 基数 ÷ 良率"
-                cons_v = None
+                kg=f"'2-BOM'!${B['netwt']}{p['row']}"
+                raw=f'{ref["PLATE_PRICE"]}*{kg}'
+                valid=f'AND({common},ISNUMBER({ref["PLATE_PRICE"]}),{ref["PLATE_PRICE"]}>0,ISNUMBER({kg}),{kg}>0)'
+                rate_cell,rate_basis,cons_v=None,"外协：单价 × 基数 ÷ 良率",None
             else:
-                rate_cell = f'={ref[rate_pid]}'
-                rate_basis = f"1-Assumptions {rate_pid}"
-                cons_v = cons if isinstance(cons, (int, float)) else 0.0
-                direct = (f'=IF(AND(ISNUMBER(${P3["cycle"]}{pr}),ISNUMBER(${P3["rate"]}{pr})),'
-                          f'(${P3["cycle"]}{pr}/3600*${P3["rate"]}{pr}+N(${P3["cons"]}{pr}))'
-                          f'/${P3["yld"]}{pr},"")')
-            cumul = (direct if i == 1 else
-                     f'=IF(${P3["direct"]}{pr}="","",'
-                     f'${P3["direct"]}{pr}+N(${P3["cumul"]}{pr - 1})/${P3["yld"]}{pr})')
-            write_body(ws3, pr, [
-                i, p["part"], proc, cat, "本件", "subcontract" if rate_pid is None else "in-house",
-                cycle if rate_pid else None, "模板节拍" if rate_pid else "外协无节拍",
-                rate_cell, rate_basis,
-                cons_v, yld, direct, cumul,
-                "Y" if i == n else "", p["strength"],
-            ], "Scenario")
-            for k in ("rate", "cons", "direct", "cumul"):
-                ws3[f"{P3[k]}{pr}"].number_format = MONEY
-            if i == n:
-                for scenario, factor in factors.items():
-                    terminal_costs[scenario].append(f"${P3['cumul']}{pr}*'2-BOM'!${B['qty']}{p['row']}*{factor}")
-            pdc_rows.append(pr)
-            pr += 1
+                cc,rc,cv=(f'${P3[k]}{pr}' for k in ("cycle","rate","cons"))
+                raw=f'({cc}/3600*{rc}+{cv})'
+                valid=f'AND({common},ISNUMBER({cc}),{cc}>0,ISNUMBER({rc}),{rc}>0,ISNUMBER({cv}),{cv}>=0)'
+                rate_cell,rate_basis,cons_v=f'={ref[rate_pid]}',f"1-Assumptions {rate_pid}",cons
+            input_valid=f'=IFERROR({valid},FALSE)'
+            direct=f'=IFERROR(IF(${P3["input_valid"]}{pr},{raw}/{yc},""),"")'
+            chain=f'AND(${P3["input_valid"]}{pr},ISNUMBER(${P3["direct"]}{pr})'
+            if i>1:
+                chain+=f',${P3["chain_valid"]}{pr-1},ISNUMBER(${P3["cumul"]}{pr-1})'
+            chain_valid=f'=IFERROR({chain}),FALSE)'
+            cumulative=f'${P3["direct"]}{pr}'
+            if i>1:cumulative+=f'+${P3["cumul"]}{pr-1}/{yc}'
+            cumul=f'=IFERROR(IF(${P3["chain_valid"]}{pr},{cumulative},""),"")'
+            active=f"=IFERROR(AND('2-BOM'!${B['counted']}{p['row']}=\"Y\",'2-BOM'!${B['valid']}{p['row']}),FALSE)"
+            ready=f'=IFERROR(OR(NOT(${P3["active"]}{pr}),AND(${P3["chain_valid"]}{pr},ISNUMBER(${P3["cumul"]}{pr}))),FALSE)'
+            write_body(ws3,pr,[i,p["part"],proc,cat,"本件","subcontract" if rate_pid is None else "in-house",
+                cycle if rate_pid else None,"模板节拍" if rate_pid else "外协无节拍",rate_cell,rate_basis,
+                cons_v,yld,direct,cumul,"Y" if i==n else "",p["strength"],input_valid,chain_valid,active,ready,p["row"]],"Scenario")
+            for k in ("rate","cons","direct","cumul"):ws3[f"{P3[k]}{pr}"].number_format=MONEY
+            if i==n:
+                for scenario,factor in factors.items():
+                    terminal_costs[scenario].append(f"IF('3-ProcessCost'!${P3['active']}{pr},'3-ProcessCost'!${P3['cumul']}{pr}*'2-BOM'!${B['qty']}{p['row']}*{factor},0)")
+            pdc_rows.append(pr);pr+=1
     proc_last = pr - 1
+    if pdc_rows:
+        ready_range=f"'3-ProcessCost'!${P3['ready']}$5:${P3['ready']}${proc_last}"
+        process_valid=f'IFERROR(COUNTIF({ready_range},TRUE)=ROWS({ready_range}),FALSE)'
+        process_invalid=f'ROWS({ready_range})-COUNTIF({ready_range},TRUE)'
+    else:
+        process_valid,process_invalid='TRUE','0'
+
 
     # VA 汇总（独立列块）
     va_top = proc_last + 2
@@ -1150,16 +1160,10 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     # ★ k 只覆盖「没有任何 L0 工序」的 MAT。判据必须是「该件是否有工序行」，
     #   不能用 Method="M2" 代替：M2 但 Route Strength=Weak 的件（螺钉、导热垫）
     #   既没有工序行、又会被 M2 判据排除在 k 之外 → 变成零加工的黑洞（曾发生）。
-    part_rng = f"'2-BOM'!${B['part']}$5:${B['part']}${bom_last}"
-    if routed_parts:
-        pdc_covered = "+".join(f'SUMIFS({amt_rng},{part_rng},"{pp}")'
-                               for pp in routed_parts)
-    else:
-        pdc_covered = "0"
     k_scenarios = {}
     for scenario, amount_column in (("low", B["amt_low"]), ("base",B["counted_amt"]),("high",B["amt_high"])):
         amount_range = f"'2-BOM'!${amount_column}$5:${amount_column}${bom_last}"
-        covered = "+".join(f"'2-BOM'!${amount_column}{p['row']}" for p in parts if p["steps"]) or "0"
+        covered = "SUM(" + ",".join(f"'2-BOM'!${amount_column}{p['row']}" for p in parts if p["steps"]) + ")" if pdc_rows else "0"
         k_scenarios[scenario] = f'MAX(0,SUMIFS({amount_range},{rt_rng},"<>预留")-({covered}))'
     k_base = k_scenarios["base"]
     va_first = vr
@@ -1167,7 +1171,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     if pdc_rows:
         pdc_sum = {k: "+".join(terminal_costs[k]) or "0" for k in terminal_costs}
         write_body(ws3, vr, [
-            "PDC（L0 工序合计）", "PDC", f"={pdc_sum['low']}", f"={pdc_sum['base']}", f"={pdc_sum['high']}",
+            "PDC（L0 工序合计）", "PDC", f'=IF({process_valid},{pdc_sum["low"]},"")', f'=IF({process_valid},{pdc_sum["base"]},"")', f'=IF({process_valid},{pdc_sum["high"]},"")',
             "L0", "in-house", "串联良率累计×每总成数量；场景系数来自属性表，未提供则保持基准且不声称工序不确定性已建模",
             "3-ProcessCost 工序行 Is Last Step = Y",
         ], "Calculated")
@@ -1194,8 +1198,10 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         ws3[f"{V[k]}{vr}"].number_format = MONEY
     vr += 1
 
-    moh = (f'MIN(SUM({V["base"]}{va_first}:{V["base"]}{vr - 1}),'
-           f'SUMIFS({amt_rng},{rt_rng},"<>预留")*{ref["MOH_RATIO"]})')
+    pdc_presence = f'ISNUMBER({V["base"]}{va_first}),' if pdc_rows else ''
+    moh = (f'IF(AND({process_valid},{pdc_presence}ISNUMBER({V["base"]}{va_first+1})),'
+           f'MIN(SUM({V["base"]}{va_first}:{V["base"]}{vr-1}),'
+           f'SUMIFS({amt_rng},{rt_rng},"<>预留")*{ref["MOH_RATIO"]}),"")')
     write_body(ws3, vr, [
         "MOH（VA 内部拆分，不叠加）", "MOH", f"={moh}", f"={moh}", f"={moh}",
         "L2", "in-house", "MOH 已在 VA 内，不得在 VA 之上再加一层",
@@ -1205,15 +1211,16 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         ws3[f"{V[k]}{vr}"].number_format = MONEY
     vr += 1
 
-    write_body(ws3, vr, [
-        "VA 合计", "合计",
-        f'=SUM({V["low"]}{va_first}:{V["low"]}{vr - 2})',
-        f'=SUM({V["base"]}{va_first}:{V["base"]}{vr - 2})',
-        f'=SUM({V["high"]}{va_first}:{V["high"]}{vr - 2})',
-        "L0+L2", "—",
-        "竞品 VA 一律『折算估计，非实测』；产量是首要敏感性",
-        "本表上方各行",
-    ], "Calculated")
+    va_values=[]
+    for scenario in ("low","base","high"):
+        col=V[scenario];required=[f'ISNUMBER({col}{va_first+1})']
+        terms=[f'{col}{va_first+1}']
+        if pdc_rows:
+            required.append(f'ISNUMBER({col}{va_first})');terms.append(f'{col}{va_first}')
+        va_values.append(f'=IF(AND({process_valid},{",".join(required)}),{"+".join(terms)},"")')
+    write_body(ws3, vr, ["VA 合计","合计",*va_values,"L0+L2","—",
+        "已选 L0 必须逐工序有效；缺输入不自动转 L2。排除的 BOM 行不贡献工序金额。",
+        "Required Step Valid + 本表上方各行"],"Calculated")
     for k in ("low", "base", "high"):
         ws3[f"{V[k]}{vr}"].number_format = MONEY
     VA_TOTAL = {k: f"'3-ProcessCost'!${V[k]}${vr}" for k in ("low", "base", "high")}
@@ -1297,9 +1304,9 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     r_ppc = m2["PPC（Base，全口径）"]
     r_plo = m2["PPC（Low）"]
     r_phi = m2["PPC（High）"]
-    ws4[f"B{r_ppc}"] = f"=B{r_full}+B{r_va}"
-    ws4[f"B{r_plo}"] = f"={mat_full_lo}+{VA_TOTAL['low']}"
-    ws4[f"B{r_phi}"] = f"={mat_full_hi}+{VA_TOTAL['high']}"
+    ws4[f"B{r_ppc}"] = f'=IF(AND(ISNUMBER(B{r_full}),ISNUMBER(B{r_va})),B{r_full}+B{r_va},"")'
+    ws4[f"B{r_plo}"] = f'=IF(ISNUMBER({VA_TOTAL["low"]}),{mat_full_lo}+{VA_TOTAL["low"]},"")'
+    ws4[f"B{r_phi}"] = f'=IF(ISNUMBER({VA_TOTAL["high"]}),{mat_full_hi}+{VA_TOTAL["high"]},"")'
     for rr in (r_anch, r_full, r_va, r_ppc, r_plo, r_phi):
         ws4[f"B{rr}"].number_format = MONEY
     for rr in (r_anch, r_full, r_ppc):
@@ -1360,12 +1367,12 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     ws4[f"B{r_fullcov}"].number_format = PCT
     ws4[f"B{r_unp_kg}"].number_format = KG
     # ★ 一句话成品串：缺价行数由公式实时计数，与 A1 同口径，永远不可能写死
-    va_valid = "AND(" + ",".join(f"ISNUMBER({VA_TOTAL[k]})" for k in ("low","base","high")) + f",{VA_TOTAL['low']}>=0,{VA_TOTAL['base']}>={VA_TOTAL['low']},{VA_TOTAL['high']}>={VA_TOTAL['base']})"
+    va_valid = "AND(" + process_valid + "," + ",".join(f"ISNUMBER({VA_TOTAL[k]})" for k in ("low","base","high")) + f",{VA_TOTAL['low']}>=0,{VA_TOTAL['base']}>={VA_TOTAL['low']},{VA_TOTAL['high']}>={VA_TOTAL['base']})"
     complete_check = f"AND(B{r_unp}=0,{va_valid})"
     ws4[f"B{r_ppc_cal}"] = (
         f'=IF(AND(B{r_unp}=0,{va_valid}),"完整 PPC（PPC = MAT + VA）",'
         f'"不完整 PPC（PPC = MAT + VA，缺价 "&B{r_unp}&" 件未计入，'
-        f'按质量覆盖 "&IF(ISNUMBER(B{r_cover}),TEXT(B{r_cover},"0.0%"),"未知")&"）")')
+        f'按质量覆盖 "&IF(ISNUMBER(B{r_cover}),TEXT(B{r_cover},"0.0%"),"未知")&IF({process_valid},"","；工序未完成")&"）")')
     ws4[f"B{r_ppc_cal}"].font = BOLD_FONT
 
     # 方法占比：5 行分行披露（M1+M2 / M3 / M4 / M5 / 预留），不允许合并
@@ -1533,6 +1540,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     ppt = [
         # ★ P0-4：completeness 只看**应计入件**（汇总件）的缺价；参考件缺价不阻断
         #   完整性，另见 ref_unpriced_n / full_row_coverage。
+        ("process_status", f'=IF({process_valid},"complete","partial")', "已选 L0 工序有效性；已排除 BOM 行不贡献金额"),
+        ("invalid_process_steps", f'={process_invalid}', "必要工序无效/缺输入数，不自动走 L2"),
         ("completeness", f'=IF({complete_check},"complete","partial")',
          "应计入件价格覆盖率；可信度另看 m5_reserve_share 与 level"),
         # ★ 图表标题要用的**成品字符串**：不靠人去拼，避免在 PPT 里手写错口径。
@@ -1587,8 +1596,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         f'&COUNTIFS({rt_rng},"汇总件",{VALID_B},FALSE)'
         f'&IF(B{r_unp}=0,";","(按质量覆盖 "&IF(ISNUMBER(B{r_cover}),TEXT(B{r_cover},"0.0%"),"未知")&");")'
         f'&IF({complete_check},"完整 PPC ","不完整 PPC ")&" "'
-        f'&TEXT(B{r_ppc},"#,##0")&" 元/台(区间 "&TEXT(B{r_plo},"#,##0")'
-        f'&"–"&TEXT(B{r_phi},"#,##0")&"),其中 M5 与预留占 "&TEXT({nonanch},"0.0%")&"。"'
+        f'&IF(ISNUMBER(B{r_ppc}),TEXT(B{r_ppc},"#,##0"),"不可用")&" 元/台(区间 "&IF(ISNUMBER(B{r_plo}),TEXT(B{r_plo},"#,##0"),"不可用")'
+        f'&"–"&IF(ISNUMBER(B{r_phi}),TEXT(B{r_phi},"#,##0"),"不可用")&"),其中 M5 与预留占 "&TEXT({nonanch},"0.0%")&"。"'
     )
     ws4["A1"].font = Font(name="微软雅黑", size=11, bold=True, color="1F3864")
     ws4.freeze_panes = "A3"
@@ -1716,6 +1725,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         #   代价是合计变成不完整小计，因此本行与 4-Summary「成本覆盖缺口」同源披露。
         # ★ P0-4/P0-5：完整性分母 = 应计入件（汇总件）；质量覆盖按物理层级独立去重，
         #   参考件质量已含在父件净重里，不重复计入。
+        ("工序完整性", f'=IF({process_valid},"已计入工序有效","工序未完成：补齐关键输入；不自动改走L2")',
+         "3-ProcessCost Required Step Valid", "Calculated", "按输入", "VA", "核对节拍/费率/良率和 BOM 贡献边界", ""),
         ("价格与 PPC 完整性", f"='4-Summary'!B{r_ppc_cal}",
          "4-Summary / Valid Interval", "Calculated", "按证据", "MAT/VA",
          "缺价先定向取证，后工程估价回填；参考件另补", ""),

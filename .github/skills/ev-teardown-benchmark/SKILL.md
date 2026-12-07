@@ -118,5 +118,5 @@ python tools/build_should_cost_workbook_v1x.py --bom <叶件.csv> --out <结果.
 
 1. 核对件号、数量、层级和证据主表；每个事实/推断可回溯。
 2. 四表核对比较对象、来源、因果边界、工艺先后；运行适用的门禁；交付的 xlsx 与 md 源文件同源，不各自手改。
-3. 成本表核对每个实物件 Low/Base/High、计入层级、预留抵扣、`PPC=MAT+VA`、区间与透视闭合差。
+3. 成本表核对每个实物件 Low/Base/High、计入层级、预留抵扣、`PPC=MAT+VA`、区间与透视闭合差；已选 L0 的每个必要工序必须有效，缺节拍/费率/上游累计时标工序未完成，不自动转 L2。BOM 单价手改无效后，核对对应工序已退出贡献。
 4. HTML 使用 tools/build_benchmark_html.py 读取 Excel；调用及展示 JSON 契约见 output-template.md。模型只写带行引用的英文洞察，不写 HTML/CSS/JS。仅对用户要求的交付物排版；PPT 图表与工作簿同口径。参考稿见 [ppt-template.md](./references/ppt-template.md)。
