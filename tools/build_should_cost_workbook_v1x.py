@@ -778,6 +778,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     prefix = func_prefix_for(product, func_prefix)
 
     wb = Workbook()
+    wb.properties.identifier = sn.get("product_id") or product
+    wb.properties.subject = sn.get("scope_id")
     wb.remove(wb.active)
     bom_labels, bom_widths, B = make_cols(BOM_SPEC)
     proc_labels, proc_widths, P3 = make_cols(PROC_SPEC)

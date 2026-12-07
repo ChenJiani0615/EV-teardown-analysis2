@@ -30,6 +30,7 @@ def read_book(path):
     formula = load_workbook(path, data_only=False, read_only=True, keep_links=False)
     cached = load_workbook(path, data_only=True, read_only=True, keep_links=False)
     sheets, warnings = {}, []
+    identity=dict(product_id=formula.properties.identifier,scope_id=formula.properties.subject)
     try:
         for ws in formula:
             rows=[]
@@ -56,52 +57,91 @@ def read_book(path):
             sheets[ws.title]=rows
     finally:
         formula.close(); cached.close()
-    return dict(file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),sheets=sheets,warnings=warnings)
+    for name,rows in sheets.items():
+        if name not in ('0-Scope','8-Bench-0-Scope'):continue
+        for row in rows:
+            v=values(row)
+            for label,key in [('Product ID','product_id'),('Scope ID','scope_id')]:
+                if v and str(v[0]).strip()==label and len(v)>1 and v[1]:identity[key]=str(v[1])
+                for cell in v:
+                    match=re.fullmatch(re.escape(label)+r'\s*[:：]\s*(.+)',str(cell or '').strip(),re.I)
+                    if match:identity[key]=match[1]
+    return dict(identity=identity,file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),sheets=sheets,warnings=warnings)
 
 def values(row):
     return [c['value'] if c else None for c in row['cells']]
 
 def parse_cost(book):
-    rows=book['sheets'].get('4-Summary',[])
-    export={}; active=False
-    for row in rows:
+    export={};active=False
+    for row in book['sheets'].get('4-Summary',[]):
         v=values(row)
-        if str(v[0]).startswith('PPT_EXPORT'): active=True; continue
+        if str(v[0]).startswith('PPT_EXPORT'):active=True;continue
         if active and len(v)>1 and isinstance(v[0],str) and re.fullmatch('[a-z0-9_]+',v[0]):
             export[v[0]]=row['cells'][1]
-    get=lambda k: export.get(k,{}).get('value')
+    get=lambda k:export.get(k,{}).get('value')
     issues=[]
-    required=('mat_full','va_base','ppc_low','ppc_base','ppc_high','unpriced_n','full_row_coverage')
-    if any(not number(get(k)) for k in required): issues.append('Critical cost/coverage values unavailable. Recalculate and save in Excel.')
-    if not issues:
-        if get('mat_full') < 0 or get('va_base') < 0: issues.append('Negative MAT/VA')
-        if not interval(get('ppc_low'),get('ppc_base'),get('ppc_high')): issues.append('Invalid PPC interval')
-        if abs(get('mat_full')+get('va_base')-get('ppc_base')) > .01: issues.append('MAT + VA differs from PPC')
-        if not 0 <= get('full_row_coverage') <= 1: issues.append('Invalid row coverage')
-    bom=book['sheets'].get('2-BOM',[])
-    header=next((r for r in bom if 'Qty per Unit' in values(r)),None)
-    records=[]
+    def check_equal(actual,expected,label):
+        if not number(actual) or not math.isclose(actual,expected,rel_tol=1e-9,abs_tol=1e-6):
+            issues.append(label+' differs from source rows or is unavailable')
+    for k in ('mat_full','va_base','ppc_low','ppc_base','ppc_high','unpriced_n','full_row_coverage'):
+        if not number(get(k)):issues.append(k+': critical cache unavailable; recalculate and save in Excel')
+    rows=book['sheets'].get('2-BOM',[])
+    header=next((r for r in rows if 'Qty per Unit' in values(r)),None)
+    records=[];physical=[];missing=0;ref_missing=0;amounts={k:[] for k in ('low','base','high')}
     if header:
         headers=values(header)
-        for row in bom:
-            if row['row']<=header['row']: continue
-            v=values(row); record={k:v[i] if i<len(v) else None for i,k in enumerate(headers) if k}
-            if record.get('Row Type') not in ('汇总件','参考件','预留'): continue
-            valid=interval(record.get('Price Low'),record.get('Unit Price (= Base)'),record.get('Price High'))
-            valid=valid and number(record.get('Qty per Unit')) and record['Qty per Unit']>0
-            if record['Row Type']=='汇总件' and not valid and get('completeness')=='complete':
-                issues.append('Export says complete but a required BOM interval/quantity is invalid')
-            if record.get('Counted In Total')=='Y' and record['Row Type']!='预留' and not valid:
-                issues.append('Invalid counted BOM row')
-            records.append(record)
-        amounts=[r.get('Counted Amount') for r in records if r.get('Counted In Total')=='Y']
-        if any(not number(v) for v in amounts): issues.append('Counted amount cache unavailable')
-        elif number(get('mat_full')) and abs(sum(amounts)-get('mat_full'))>.01: issues.append('BOM counted amounts differ from exported MAT')
-    else: issues.append('BOM header unavailable')
-    if get('completeness') not in ('complete','partial'): issues.append('Completeness unavailable')
-    if get('completeness')=='complete' and number(get('unpriced_n')) and get('unpriced_n')>0:
-        issues.append('Completeness conflicts with unpriced count')
-    return dict(export=export,available=not issues,status=get('completeness') or 'unavailable',issues=issues,bom=records)
+        required={'Part No','Row Type','Qty per Unit','Price Low','Unit Price (= Base)','Price High','Counted In Total','Counted Amount','Amt Low','Amt High'}
+        if not required.issubset(set(headers)):issues.append('BOM required headers unavailable')
+        for row in rows:
+            if row['row']<=header['row']:continue
+            v=values(row);r={k:v[i] if i<len(v) else None for i,k in enumerate(headers) if k}
+            role=r.get('Row Type')
+            if role not in ('汇总件','参考件','预留'):continue
+            qty=r.get('Qty per Unit');lo=r.get('Price Low');base=r.get('Unit Price (= Base)');hi=r.get('Price High')
+            valid_qty=number(qty) and qty>0
+            valid=valid_qty and interval(lo,base,hi)
+            if role=='预留':
+                valid=valid_qty and all(number(x) and x>=0 for x in (lo,base,hi)) and lo<=base<=hi
+                if not valid:issues.append(f'BOM row {row["row"]}: invalid reserve interval/quantity')
+            else:
+                physical.append(valid)
+                if not valid:
+                    if role=='汇总件':missing+=1
+                    else:ref_missing+=1
+            expected_counted='Y' if role=='预留' or (role=='汇总件' and valid) else 'N'
+            if r.get('Counted In Total')!=expected_counted:issues.append(f'BOM row {row["row"]}: contribution flag conflicts with boundary/validity')
+            for scenario,price,col in [('low',lo,'Amt Low'),('base',base,'Counted Amount'),('high',hi,'Amt High')]:
+                amount=r.get(col)
+                if expected_counted=='Y' and valid:
+                    check_equal(amount,price*qty,f'BOM row {row["row"]} {col}')
+                    if number(amount):amounts[scenario].append(amount)
+                elif amount not in (None,''):
+                    issues.append(f'BOM row {row["row"]}: excluded {col} must be blank')
+            records.append(r)
+    else:issues.append('BOM header unavailable')
+    if not physical:issues.append('No physical BOM records to validate coverage')
+    else:check_equal(get('full_row_coverage'),sum(physical)/len(physical),'Full physical-row coverage')
+    check_equal(get('unpriced_n'),missing,'Required unpriced count')
+    if ref_missing or 'ref_unpriced_n' in export:check_equal(get('ref_unpriced_n'),ref_missing,'Reference unpriced count')
+    required_count=sum(r.get('Row Type')=='汇总件' for r in records)
+    if 'unpriced_share' in export and required_count:check_equal(get('unpriced_share'),missing/required_count,'Required unpriced share')
+    check_equal(get('mat_full'),sum(amounts['base']),'MAT counted amount')
+    va_rows=[values(r) for r in book['sheets'].get('3-ProcessCost',[]) if values(r)[0]=='VA 合计']
+    va=va_rows[0][2:5] if len(va_rows)==1 else []
+    va_valid=len(va)==3 and all(number(x) and x>=0 for x in va) and va[0]<=va[1]<=va[2]
+    if not va_valid:issues.append('Necessary VA scenario cache unavailable or invalid')
+    else:
+        check_equal(get('va_base'),va[1],'VA Base')
+        for i,key in enumerate(('ppc_low','ppc_base','ppc_high')):
+            check_equal(get(key),sum(amounts[('low','base','high')[i]])+va[i],key)
+    if all(number(get(k)) for k in ('ppc_low','ppc_base','ppc_high')) and not interval(get('ppc_low'),get('ppc_base'),get('ppc_high')):
+        issues.append('Invalid PPC interval')
+    expected_status='complete' if missing==0 and va_valid else 'partial'
+    if get('completeness')!=expected_status:issues.append('Completeness conflicts with required BOM/VA boundary')
+    available=not issues
+    return dict(export=export,available=available,status=expected_status if available else 'unavailable',
+                reported_status=get('completeness'),issues=issues,bom=records)
+
 
 def embedded_image(path):
     if path is None: return None
@@ -118,6 +158,17 @@ def embedded_image(path):
 def build_data(product,benchmark=None,should_cost=None,insights=None):
     books={k:read_book(p) for k,p in [('benchmark',benchmark),('should_cost',should_cost)] if p}
     if not books: raise ValueError('Provide --benchmark or --should-cost')
+    source_check=dict(status='not applicable',warnings=[])
+    if len(books)==2:
+        source_check['status']='verified'
+        for key in ('product_id','scope_id'):
+            left=books['benchmark']['identity'].get(key);right=books['should_cost']['identity'].get(key)
+            if left and right:
+                if str(left).strip().casefold()!=str(right).strip().casefold():
+                    raise ValueError(f'Workbook {key} mismatch: {left!r} versus {right!r}')
+            else:
+                source_check['status']='unverified'
+                source_check['warnings'].append('Workbook product/scope could not be verified: missing '+key)
     tables={}
     if 'benchmark' in books:
         for key,aliases in TABLE_NAMES.items():
@@ -131,7 +182,7 @@ def build_data(product,benchmark=None,should_cost=None,insights=None):
                 raise ValueError('Insight requires text and verified workbook cell references')
             edited.append(dict(text=item['text'],refs=item['refs']))
     return dict(schema='benchmark-presentation/v1',product=product,sections=SECTIONS,books=books,tables=tables,
-                cost=parse_cost(books['should_cost']) if 'should_cost' in books else None,insights=edited,
+                cost=parse_cost(books['should_cost']) if 'should_cost' in books else None,insights=edited,source_check=source_check,
                 cache_limit='Cached values are inspected for errors and consistency. Cache freshness cannot be proven from xlsx; recalculate and save after edits.')
 
 def esc(v): return html.escape(str(v),quote=True)
@@ -154,6 +205,7 @@ def render(data,explode=None,vehicle=None):
     warnings=[w for b in data['books'].values() for w in b['warnings']]
     content.append('<p class="eyebrow">ENGINEERING BENCHMARK · OFFLINE REPORT</p><h1>'+esc(data['product'])+'</h1>')
     summary='<p>Analysis sources: '+esc(', '.join(b['file'] for b in data['books'].values()))+'</p>'
+    summary+=''.join('<p class="flag">'+esc(w)+'</p>' for w in data.get('source_check',{}).get('warnings',[]))
     if cost:
         summary+='<p class="flag">Cost status: '+esc(cost['status'])+' · '+('Validated cached values' if cost['available'] else 'Critical numbers unavailable')+'</p>'
         summary+=''.join('<p class="flag">'+esc(w)+'</p>' for w in cost['issues'])
