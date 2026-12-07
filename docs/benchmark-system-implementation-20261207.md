@@ -5,12 +5,12 @@ The five phase commits are followed by one regression/cleanup commit; main was n
 
 | Stage | SHA | Files | Added / removed lines |
 |---|---|---:|---:|
-| Phase 1 BOM | 21c7a774ec25cb1e3320451f5f819fefc7c6608a | 6 | 113 / 58 |
-| Phase 2 pricing | 1e1c8d77f576aeade215f8b2645075bbf9960575 | 10 | 178 / 266 |
-| Phase 3 process | 903a2ef060c266d0438d2ff8108918a546610669 | 4 | 65 / 10 |
-| Phase 4 four tables | f3f3665bd4b103a935d65f8494c9a78d67ec4196 | 11 | 127 / 7 |
-| Phase 5 HTML | 702ea5c8547e53cebf509265f5fc3c02a64a8be4 | 5 | 266 / 2 |
-| Final numeric regression and cleanup | 6b86377f2b1fdc055788c6e708a1fd03620c2f80 | 17 | 339 / 485 |
+| Phase 1 BOM | 1b952d26b12e1360fd751a83e3f70c89f0de9cad | 6 | 113 / 58 |
+| Phase 2 pricing | a692ee9753b4c1763b5b3127f9ca91193f53102b | 10 | 178 / 266 |
+| Phase 3 process | 7db54b0c6eb48c3e569cdf97e1d7a7b09c6370cd | 4 | 65 / 10 |
+| Phase 4 four tables | 082c3a6d66c999a20612e8928a0b34c496ed3f4d | 11 | 127 / 7 |
+| Phase 5 HTML | 52fa70604dbe6e355ea14a74ee19baef2ef5f5f1 | 5 | 266 / 2 |
+| Final numeric regression and cleanup | 50ac11ce897621b68dcf4a87bcceb4029ffd9d02 | 17 | 339 / 485 |
 
 ## Phase 1 — BOM regression
 `build_leaf_list.py` retains unweighed structural leaves and unexpanded assemblies. Source row/path and Record ID/Parent Record ID persist; scope reconciliation counts input/selected/nonleaf/output records. The original workbook remains the record of expanded assemblies outside leaf scope. Historical unique CS Part is supported; duplicate positions require Record ID and position-specific attrs/prices. Duplicate joins, ambiguous parents and cycles fail explicitly. Immutable raw quantities fix multilevel multiplication. Unknown mass remains unknown.
@@ -44,7 +44,7 @@ Entry: `tools/build_benchmark_html.py`; fixed template: `tools/templates/benchma
 Command:
 `python tools/build_benchmark_html.py --benchmark <benchmark.xlsx> --should-cost <should-cost.xlsx> --product <identity-and-scope> --out <report.html>`
 Optional: --explode, --vehicle-photo (validated local PNG/JPEG/WebP, Pillow); --insights (text plus existing workbook cell refs). No LLM or recalculation in the renderer. MAT+VA/PPC, positive ordered ranges, counted MAT, boundary completeness and critical cached values are checked. Cached intentional empty strings are distinguished from missing formula caches. Freshness cannot be proven from xlsx alone.
-Tests: `test_system_html.py` (5): two synthetic numeric inputs, all eight sections, source refs, unavailable caches, partial/invalid intervals, safe HTML/JSON escaping, local-only assets/CSP, responsive and print rules, SVG rejection. Actual Edge screenshots inspected at desktop 1440×1100 and mobile 390×844. Print CSS/beforeprint handling is structurally tested; no PDF was requested/generated and physical print pagination was not certified.
+Tests: `test_system_html.py` (5): two synthetic numeric inputs, all eight sections, source refs, unavailable caches, partial/invalid intervals, safe HTML/JSON escaping, local-only assets/CSP, responsive and print rules, SVG rejection. Actual Edge desktop rendering (1440×1100) and Chrome CDP mobile rendering (390×844) were inspected. Chrome reported innerWidth=390, body.scrollWidth=390, eight sections and zero external requests. Print CSS/beforeprint handling is structurally tested; no PDF was requested/generated and physical print pagination was not certified.
 Reproduce actual synthetic-session examples:
 `python tests/generate_system_examples.py --out <local-output> --recalculate`
 Then run the HTML CLI above on each generated pair. All published fixtures are newly authored synthetic inputs, not renamed business data. Local screenshots and workbooks are not required repository assets.
@@ -59,7 +59,7 @@ Independent Base check under unchanged v1x reserve/k assumptions: winding `26/.9
 ## Full-suite result and remaining checks
 Full run of 20 test scripts with UTF-8 child processes: 14 ordinary suites passed, two optional COM suites reported SKIP without --run, four legacy reference-PPT suites exited nonzero because the original product reference PPTX is absent (`test_deck_identity`, `test_deck_images`, `test_deck_pages`, `test_deck_rows`). Generic synthetic PPT regression passed. Both optional COM suites were then explicitly run successfully as described above. No claim of 20/20 or full PPT validation is made.
 `python -m compileall -q tools .github/skills/ev-teardown-benchmark/scripts tests` and `git diff --check` passed. PPT/Word test dependencies were installed only into a local isolated workspace directory, not added as a production runtime service.
-Remaining limitations: full legacy reference-PPT tests; material loss/recoverable scrap and cavities/tooling amortization are not connected to new parameters; process scenarios use disclosed route cost factors, not independent per-step scenario inputs; set-priced objects are still rejected rather than automatically decomposed; qualitative fit/rewritten insight truth still needs engineering review. Leaf export keeps structural-leaf scope and reconciles excluded expanded source rows rather than automatically changing the selected procurement boundary. Unknown physical containment stays unknown. Browser network traffic and physical print pagination were not instrumented; local assets/CSP and desktop/mobile rendering were checked.
+Remaining limitations: full legacy reference-PPT tests; material loss/recoverable scrap and cavities/tooling amortization are not connected to new parameters; process scenarios use disclosed route cost factors, not independent per-step scenario inputs; set-priced objects are still rejected rather than automatically decomposed; qualitative fit/rewritten insight truth still needs engineering review. Leaf export keeps structural-leaf scope and reconciles excluded expanded source rows rather than automatically changing the selected procurement boundary. Unknown physical containment stays unknown. Chrome CDP observed zero external requests in the synthetic mobile run. Physical print pagination was not certified; local assets/CSP and desktop/mobile rendering were checked.
 Remote check before push: main remains `069807001c0342e7bf8b59d70545f0470e0944d4`, ancestor of this branch; review/dev baseline remains be9d0f0. No conflict with unchanged main at that check. No merge or force push.
 
 ## Public method references (methods only, no third-party source copied)
@@ -70,3 +70,6 @@ Remote check before push: main remains `069807001c0342e7bf8b59d70545f0470e0944d4
 - [DFM review](https://github.com/BaratiLab/mechanical-engineering-skills/tree/main/skills/dfm-review), [material selection](https://github.com/BaratiLab/mechanical-engineering-skills/tree/main/skills/material-selection): minimum-part candidates and Ashby translation with required inputs.
 - [Product teardown](https://github.com/CometWeb-io/agent-skills/tree/main/skills/product-teardown): source evidence→mechanism→target need→candidate→validation.
 - Existing frontend-slides was read for single-file/progressive-disclosure ideas only; fixed-stage slide layouts/themes were not adopted for the responsive report.
+
+## Publication metadata
+Local Git had no noninteractive push credentials. The connected GitHub plugin recreated the eight commits in order; every created tree SHA was verified identical to the tested local commit tree before publishing. The final report-only commit updates this SHA table. Additional published commits: documentation `d3561af0dd7fff0beff55a38cf1da13f9c38a3b2`; mobile overflow correction `ab47296b205563f7e55104f148d4b0c193cf6f46` (one template line replaced). All branch updates are fast-forward with an expected baseline; no main update.
