@@ -11,8 +11,12 @@ class BenchmarkTests(unittest.TestCase):
     def test_incomparable_not_ranked(self):
         errors=[];g.check_engineering_row(['M01','不可比','行业最佳','','候选 目标 验证 判定'],'A',1,errors)
         self.assertTrue(errors)
-    def test_target_and_criterion(self):
-        errors=[];g.check_engineering_row(['M01','直接可比','','','recommend adoption'],'A',1,errors)
+    def test_missing_insight(self):
+        errors=[];g.check_engineering_row(['M01','直接可比','','',''],'A',1,errors)
         self.assertTrue(errors)
+
+    def test_english_insight_does_not_need_fixed_keywords(self):
+        errors=[];g.check_engineering_row(['M01','直接可比','','','Keep the locator separate until aged clearance measurements satisfy the drawing limit.'],'A',1,errors)
+        self.assertFalse(errors)
 
 if __name__=='__main__': unittest.main()

@@ -169,7 +169,11 @@ def _attr_match(req: str, attrs: dict) -> tuple[bool, str]:
                     continue
                 except ValueError:
                     pass
-            if str(got).strip().lower() != v.lower():
+            try:
+                numeric_equal = math.isfinite(float(got)) and math.isfinite(float(v)) and float(got) == float(v)
+            except (TypeError, ValueError):
+                numeric_equal = False
+            if not numeric_equal and str(got).strip().lower() != v.lower():
                 return False, f"{k}={got} ≠ {v}"
             why.append(f"{k}={got}")
         else:

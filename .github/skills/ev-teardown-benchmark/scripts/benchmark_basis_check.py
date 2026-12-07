@@ -74,8 +74,8 @@ def check_engineering_row(row, sheet, idx, issues):
     if "不可比" in basis and any(t in text for t in ("排名第一", "行业最佳", "优于所有")):
         issues.append(f"{sheet}:{idx} incomparable route cannot be ranked")
     insight = str(row[4] or "") if len(row) > 4 else ""
-    if not all(t in insight for t in ("候选", "目标", "验证", "判定")):
-        issues.append(f"{sheet}:{idx} insight needs target, candidate, validation and criterion")
+    if not insight.strip():
+        issues.append(f"{sheet}:{idx} missing insight; engineering quality requires human review")
 
 
 def load_tokens(ref_sample: str | None) -> list[str]:

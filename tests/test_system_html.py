@@ -41,6 +41,12 @@ class HtmlTests(unittest.TestCase):
                 self.assertIn('2-BOM!A2',html)
                 self.assertNotIn('https://',html)
                 self.assertIn('@media print',html);self.assertIn('@media(max-width:',html)
+                summary=html.split('<section id="s1">',1)[1].split('</section>',1)[0]
+                self.assertIn('PPC · Base',summary)
+                self.assertIn('CNY/unit',summary)
+                self.assertIn('100.0%',summary)
+                self.assertNotIn('<table>',summary)
+                self.assertNotIn('ppc_base',summary)
     def test_injection_is_inert(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'benchmark.xlsx';w=Workbook();w.active.title='A-Mech'

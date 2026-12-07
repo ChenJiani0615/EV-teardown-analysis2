@@ -200,6 +200,28 @@ def table(rows):
         out.append('</tr>')
     out.append('</tbody></table></div>'); return ''.join(out)
 
+METRICS = {
+    'mat_full': ('Material and purchased parts', 'CNY/unit'),
+    'va_base': ('Manufacturing value added', 'CNY/unit'),
+    'ppc_low': ('PPC · Low', 'CNY/unit'), 'ppc_base': ('PPC · Base', 'CNY/unit'),
+    'ppc_high': ('PPC · High', 'CNY/unit'),
+    'full_row_coverage': ('Physical rows with valid estimates', '%'),
+    'm5_reserve_share': ('M5 estimates and reserves / MAT', '%'),
+    'coverage_by_mass': ('Known physical mass priced', '%'),
+    'unpriced_n': ('Required rows awaiting estimates', 'rows'),
+}
+
+
+def metric_cards(export, keys):
+    cards=[]
+    for key in keys:
+        if key not in export:continue
+        label,unit=METRICS[key];cell=export[key];value=cell['value']
+        text=('Unknown' if not number(value) else f'{value:.1%}' if unit=='%' else f'{value:,.2f}' if unit=='CNY/unit' else f'{value:g}')
+        cards.append('<div><small>'+esc(label)+'</small><strong>'+esc(text)+'</strong><small>'+esc(unit if unit!='%' else 'of the stated denominator')+' · '+esc(cell['ref'])+'</small></div>')
+    return '<div class="metrics">'+''.join(cards)+'</div>'
+
+
 def render(data,explode=None,vehicle=None):
     cost=data['cost']; content=[]
     warnings=[w for b in data['books'].values() for w in b['warnings']]
@@ -207,14 +229,17 @@ def render(data,explode=None,vehicle=None):
     summary='<p>Analysis sources: '+esc(', '.join(b['file'] for b in data['books'].values()))+'</p>'
     summary+=''.join('<p class="flag">'+esc(w)+'</p>' for w in data.get('source_check',{}).get('warnings',[]))
     if cost:
-        summary+='<p class="flag">Cost status: '+esc(cost['status'])+' · '+('Validated cached values' if cost['available'] else 'Critical numbers unavailable')+'</p>'
+        summary+='<p class="flag">Cost status: '+esc(cost['status'])+' · '+(('Validated partial subtotal' if cost['status']=='partial' else 'Validated cached values') if cost['available'] else 'Cost validation failed or critical caches unavailable; no cost chart displayed')+'</p>'
         summary+=''.join('<p class="flag">'+esc(w)+'</p>' for w in cost['issues'])
     summary+=''.join('<blockquote>'+esc(x['text'])+'<small>'+esc(', '.join(x['refs']))+'</small></blockquote>' for x in data['insights'])
-    for key in ('A','B','C'):
+    if cost and cost['available']:
+        summary+=metric_cards(cost['export'],('ppc_base','full_row_coverage','m5_reserve_share'))
+        summary+='<p>Prices are planning estimates; inspect method confidence and unresolved evidence before using a ranking.</p>'
+    for key in (() if data['insights'] else ('A','B','C')):
         for row in data['tables'].get(key,{}).get('rows',[]):
             v=values(row)
             if len(v)>4 and re.match(r'^(?:M\d|MAT\d|C\d)',str(v[0])) and v[4]:
-                summary+='<details><summary>'+esc(key+' · source engineering insight')+'</summary><p>'+esc(v[4])+'</p><small>'+esc(row['cells'][4]['ref'])+'</small></details>'
+                summary+='<blockquote><small>'+esc(key+' · engineering finding')+'</small>'+esc(v[4])+'<small>'+esc(row['cells'][4]['ref'])+'</small></blockquote>'
                 break
     summary+='<details><summary>Cache validation and limits</summary><p>'+esc(data['cache_limit'])+'</p>'+''.join('<p>'+esc(w)+'</p>' for w in warnings)+'</details>'
     intro='<p>Product scope: '+esc(data['product'])+'. Only supplied workbooks and current local images are used. Vehicle configuration, unmeasured properties and omitted analysis remain unknown.</p>'
@@ -225,7 +250,7 @@ def render(data,explode=None,vehicle=None):
         breakdown='<p class="flag">'+esc(cost['status'])+' · M5 is a planning estimate. Mass coverage is not cost coverage.</p>'
         if cost['available']:
             e=cost['export']; get=lambda k:e[k]['value']
-            breakdown+='<div class="metrics">'+''.join('<div><small>'+esc(k)+'</small><strong>'+esc(get(k))+'</strong><small>'+esc(e[k]['ref'])+'</small></div>' for k in ('mat_full','va_base','ppc_low','ppc_base','ppc_high','full_row_coverage'))+'</div>'
+            breakdown+=metric_cards(e,tuple(METRICS))
             total=get('ppc_base'); pct=get('mat_full')/total*100
             breakdown+=f'<div class="bar" aria-label="MAT and VA composition"><span style="width:{pct:.4f}%">MAT</span><span>VA</span></div>'
         else: breakdown+='<p>Recalculate and save the workbook in local Excel to display validated cost metrics.</p>'
