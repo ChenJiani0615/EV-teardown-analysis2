@@ -118,7 +118,7 @@ def main():
         assert ppc_lab_row, "缺口块内必须有『PPC 口径』一行"
         gap_text = str(summary_ws.cell(ppc_lab_row, 2).value or "")
         assert gap_text.startswith("=") and "不完整 PPC" in gap_text
-        unpriced_n_row = labels4.get("未定价件数")
+        unpriced_n_row = labels4.get("未定价件数（应计入）")
         assert unpriced_n_row and "未定价" in str(summary_ws.cell(unpriced_n_row, 2).value)
         a1 = str(wb["4-Summary"]["A1"].value or "")
         assert "不完整 PPC" in a1 and "质量覆盖" in a1

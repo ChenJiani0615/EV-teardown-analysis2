@@ -170,10 +170,10 @@ def main() -> int:
            f"[G] 分层材料成本算错：{g4['base']}")
 
     # ================================================ E 目录闸门（空白前缀保证）
-    # ★ 91 = 原 90 行 + 本次新增的 inductor_power_unspec（功率磁件 CNY/kg 族）。
-    #   该族的加入是「无同类价格族就标 Unknown」这条规则的配套：绕线电感原先没有
-    #   任何同族档，只能被跨类别包络借价，这是必须补的族，不是凑覆盖率。
-    expect(catalog["n_rows"] == 91, f"[E] 目录应为 91 行，实际 {catalog['n_rows']}")
+    # ★ 90 = 原 91 行 − inductor_power_unspec（P0-6：磁件单点归一档已删）。
+    #   Reviewer 不批准把「绕线磁件 CNY/kg」作为通用价格族——适用边界不明确，
+    #   不可比。磁件缺价改走 AI 工程估价闭环（M5 输入），不再靠目录行凑覆盖。
+    expect(catalog["n_rows"] == 90, f"[E] 目录应为 90 行，实际 {catalog['n_rows']}")
     expect(not catalog["missing_cols"],
            f"[E] 目录缺必需列：{catalog['missing_cols']}")
     blank_fill = [r for r in catalog["rows"]
@@ -335,6 +335,8 @@ def main() -> int:
     # ★ EE 件（电子总成/端子/传感器等）即使属性表给了材料分层也绝不走 M2：
     #   价值在功能与供应链，不在原料 kg。分层仅作结构对照。EX90 端子曾因
     #   OTHER 按 25 元/kg 被算成零头，系统性严重低估。
+    # ★ D4：端子与完整连接器分开识别；目录无端子档 → 未定价（不出价），
+    #   走 AI 工程估价闭环补 M5 输入，而不是拿材料 kg 影子或别的族借价。
     ee_t = _lf("L1", "Terminal, Rear Inverter",
                "EE Components,Plastic PPS-GF30,Copper Unknown,"
                "Aluminium Unknown,Steel Unknown",
@@ -345,10 +347,12 @@ def main() -> int:
                              None, catalog)
     expect(h_l["method"] != "M2",
            f"[L] EE 件即使给分层也不得走 M2，实际 {h_l['method']}={h_l['base']}")
-    expect(h_l["method"] == "M5" and (h_l["base"] or 0) > 0,
-           f"[L] EE 件应以明确暂估代理出价，实际 {h_l['method']!r}/{h_l['base']}")
-    expect("规划暂估" in (h_l["basis"] or ""),
-           f"[L] 代理价须明确与采购报价区分，实际 {(h_l['basis'] or '')[:120]!r}")
+    expect(h_l["method"] == "未定价" and h_l["base"] is None,
+           f"[L] 端子无同类价格族必须未定价（D4），实际 {h_l['method']!r}/{h_l['base']}")
+    expect("Unknown" in (h_l["fit"] or ""),
+           f"[L] 未定价件 Fit 必须以 Unknown 开头，实际 {(h_l['fit'] or '')[:120]!r}")
+    expect("补什么" in (h_l["basis"] or ""),
+           f"[L] 未定价说明必须点名要补什么，实际 {(h_l['basis'] or '')[:120]!r}")
 
     # 正面对照：非 EE 件给了分层仍走 M2（证明闸门只拦 EE，不误伤结构件）
     h_l2 = bscw.resolve_price(_lf("L2", "Bracket, Mounting", "Steel Unknown",
@@ -588,8 +592,8 @@ def main() -> int:
         expect(a1.startswith("="), f"[D] A1 结论句必须是公式，实际 {a1[:60]!r}")
         expect("{" not in a1 and "}" not in a1,
                f"[D] A1 不得残留 f-string 占位符，实际 {a1[:120]!r}")
-        expect("COUNTIF(" in a1 and '"<>预留"' in a1,
-               "[D] A1 实物行数必须排除预留行")
+        expect("COUNTIF(" in a1 and '"汇总件"' in a1,
+               "[D] A1 应计入件数必须只对汇总件计数（P0-4 三口径）")
         # 预留行不得被算进"已出价"
         expect('"未定价"' in a1, "[D] A1 必须单列待补件数")
 

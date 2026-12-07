@@ -46,21 +46,16 @@ cost = _mod("cost_cross", TOOLS / "build_should_cost_workbook_v1x.py")
 cat = _mod("catalog_cross", TOOLS / "catalog_v1x.py")
 
 # (清单相对路径, 品类说明)
-# ★ 功率电子的三份清单用 tests/fixtures/ 下的**脱敏副本**（已入库），只在副本缺失时回退
-#   到 data/ 下的真实拆解导出（被 .gitignore 排除）。本文件测的是**跨品类关键词不变量**，
-#   只依赖件名与材料种，与件号无关，所以脱敏后断言强度不变。
+# ★ 功率电子的三份清单只用 tests/fixtures/ 下的**合成/脱敏副本**（已入库）。
+#   Reviewer 要求（P0-8）：合成 fixture 不回退本地业务文件——副本缺失时测试直接失败，
+#   不静默回退到 data/ 下的真实拆解导出（被 .gitignore 排除，且不可入库）。
+#   本文件测的是**跨品类关键词不变量**，只依赖件名与材料种，与件号无关。
 FIX = ROOT / "tests" / "fixtures"
 CASES = {
     "mechanical": ROOT / "tests" / "fixtures" / "edrive-rear-mechanical.csv",
-    "dcdc": FIX / "sc-dcdc-leaves-basic.csv"
-            if (FIX / "sc-dcdc-leaves-basic.csv").exists()
-            else ROOT / "data" / "ex90-ultra-DCDC" / "derived" / "dcdc-leaves.csv",
-    "obcm": FIX / "sc-obcm-leaves.csv"
-            if (FIX / "sc-obcm-leaves.csv").exists()
-            else ROOT / "data" / "ex90-ultra-obcm" / "derived" / "obcm-leaves.csv",
-    "inverter": FIX / "sc-inverter-leaves.csv"
-                if (FIX / "sc-inverter-leaves.csv").exists()
-                else ROOT / "data" / "ex90-rear-inverter" / "derived" / "inverter-assy-leaves.csv",
+    "dcdc": FIX / "sc-dcdc-leaves-basic.csv",
+    "obcm": FIX / "sc-obcm-leaves.csv",
+    "inverter": FIX / "sc-inverter-leaves.csv",
 }
 
 
@@ -152,12 +147,11 @@ def main() -> int:
                f"[{name}] 新规则漏掉了旧规则本已认出的冷却件：{sorted(missed)}")
 
     # ---------- 不变量 5：DCDC 的 Cooling Pipe 必须被认出（旧规则漏检的真实案例）----------
-    if "dcdc" in CASES and CASES["dcdc"].exists():
-        dcdc = load("dcdc")
-        t3 = dcdc["integration_level"]["thermal"]
-        expect(t3.get("port_count", 0) >= 2,
-               f"[dcdc] `Cooling Pipe, Inlet` / `Cooling Pipe, Outlet` 未被识别为冷却液接口"
-               f"（port_count={t3.get('port_count')}）。这是与 E-Drive 同源的漏检缺陷")
+    dcdc = load("dcdc")
+    t3 = dcdc["integration_level"]["thermal"]
+    expect(t3.get("port_count", 0) >= 2,
+           f"[dcdc] `Cooling Pipe, Inlet` / `Cooling Pipe, Outlet` 未被识别为冷却液接口"
+           f"（port_count={t3.get('port_count')}）。这是与 E-Drive 同源的漏检缺陷")
 
     # ---------- 不变量 6：缺价格族不得被跨类别借价（mandate #8）----------
     # 旧 `resolve_price` 在「件名无目录前缀命中」时会取**全目录件价中位数**当代理价：
@@ -174,8 +168,6 @@ def main() -> int:
     priced_same_family = 0
     unpriced_seen = 0
     for name in ("dcdc", "obcm", "inverter"):
-        if not CASES[name].exists():
-            continue
         for lf in cost.load_leaves(CASES[name]):
             gp = cost.resolve_price(lf, {}, None, catalog6)
             fit6 = str(gp["fit"])
@@ -231,7 +223,7 @@ def main() -> int:
         return 1
 
     print(f"全部通过（{checks} 条跨品类不变量，覆盖 4 个品类：机械电驱 / DC-DC / OBCM / 逆变器；"
-          f"不变量 6 另在 3 份真实清单上逐件核过 {priced_same_family} 条同族出价、"
+          f"不变量 6 另在 3 份合成清单上逐件核过 {priced_same_family} 条同族出价、"
           f"{unpriced_seen} 条未定价）。")
     return 0
 
