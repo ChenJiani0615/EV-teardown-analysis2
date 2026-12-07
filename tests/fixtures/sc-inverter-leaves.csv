@@ -1,0 +1,54 @@
+CS Part,Name,Quantity,Part Weight,Fastener Weight,Total Weight (kg),Material Group,Material Species,Material Species (Tested),Manufacturer,Marking Number,Length,Width,Height,Thickness (T),Part Type,Number of Interface
+INV-P0001,"Busbar, Rear Inverter",1,0.059,0.002,0.061,Mixed Material,"Copper Unknown,Steel Unknown",,,,82,28,15.65,4.06,Assembly,1
+INV-P0002,"Busbar 2, Rear Inverter",1,0.073,0.002,0.075,Mixed Material,"Copper Unknown,Steel Unknown",,,,107,34,15.38,4.02,Assembly,1
+INV-P0003,"Busbar 3, Rear Inverter",3,0.019,0.013,0.032,Metal,Copper Unknown,,,,26.1,14.05,,2.53,Part,2
+INV-P0004,"Busbar 4, Rear Inverter",1,0.079,0.002,0.081,Metal,Copper Unknown,,,,120,50,30,4,Assembly,1
+INV-P0005,"Busbar 5, Rear Inverter",1,0.075,0.002,0.077,Metal,Copper Unknown,,,,123,31,19,4,Assembly,1
+INV-P0006,"Busbar 6, Rear Inverter",1,0.075,0.002,0.077,Metal,Copper Unknown,,,,120,30,28,4,Assembly,1
+INV-P0007,"Busbar With Ferrite Core, Rear Inverter",1,0.525,0.004,0.529,Mixed Material,"Copper Unknown,Plastic PBT,Ferrite,Steel Unknown,Sticker",,,,190,170,35,4,Assembly,2
+INV-P0008,"PCB, Rear Inverter",1,0.023,0.004,0.027,EE Components,PCB,,,,68.04,38.06,22.43,,Assembly,2
+INV-P0009,"PCB 2, Rear Inverter",1,0.225,0.01,0.235,EE Components,PCB,,,,214,210,45,,Assembly,6
+INV-P0010,"PCB 3, Rear Inverter",1,0.177,0.017,0.194,EE Components,PCB,,,,195,169,43,,Assembly,10
+INV-P0011,"Plate, Rear Inverter Cooling",2,0.374,,0.374,Mixed Material,"Copper Unknown,Sealants",,,,195,46,6.3,,Assembly,
+INV-P0012,"Plate 2, Rear Inverter Cooling",2,0.39,,0.39,Mixed Material,"Copper Unknown,Sealants",,,,195,46,8.2,,Assembly,
+INV-P0013,"Gasket, Rear Inverter Cooling Plate",4,0.002,,0.002,Elastomer,Elastomer TPV,,,,,,4.7,,Part,
+INV-P0014,"Housing, Rear Inverter",1,2.463,,2.463,Metal,Aluminium ENAC43500,,,,252,385,92,,Part,
+INV-P0015,"Connector, Rear Inverter",1,0.067,0.011,0.078,EE Components,"Connector,Plastic PBT-I-GF30,Plastic PA6/6T,Aluminium Unknown,Elastomer Unknown",,,,52,40,40,,Assembly,6
+INV-P0016,"Fuse, Rear Inverter",1,0.011,0.002,0.013,EE Components,"Fuses,Ceramic,Copper Unknown",,,,65.5,13,10.5,,Assembly,1
+INV-P0017,"Jumper Harness, Rear Inverter",1,0.009,,0.009,Wire Harness,Wire Harness,,,,290,,,,Assembly,
+INV-P0018,"Jumper Harness 2, Rear Inverter",1,0.007,,0.007,Wire Harness,Wire Harness,,,,140,,,,Assembly,
+INV-P0019,"Bracket, Rear Inverter Busbar",1,0.05,0.005,0.055,Mixed Material,"Plastic PBT-GF30,Brass Unknown,Aluminium Unknown",,,,141,85,45,,Assembly,3
+INV-P0020,"Bracket 2, Rear Inverter Busbar",1,0.028,,0.028,Mixed Material,"Plastic PBT-GF30,Brass Unknown",,,,155,81,13,,Assembly,
+INV-P0021,"Bracket 3, Rear Inverter Busbar",1,0.065,0.008,0.073,Mixed Material,"Plastic PBT-GF30,Aluminium Unknown,Brass Unknown",,,,190,183,42,,Assembly,3
+INV-P0022,"Bracket 4, Rear Inverter Busbar",1,0.01,0.006,0.016,Mixed Material,"Steel Unknown,Foam Silicone",,,,69,46,20,0.5,Assembly,2
+INV-P0023,"Access Cover, Rear Inverter",1,0.067,0.022,0.089,Mixed Material,"Aluminium Unknown,Sealants",,,,196,118,6.5,1.6,Assembly,7
+INV-P0024,"Terminal, Rear Inverter",1,0.333,0.007,0.34,EE Components,"EE Components,Plastic PPS-GF30,Copper Unknown,Aluminium Unknown,Steel Unknown",,,,118,116,98,3,Assembly,4
+INV-P0025,"Breather, Rear Inverter",1,0.001,0.001,0.002,Mixed Material,"Plastic PBT,Paper",,,,,,12.86,,Assembly,
+INV-P0026,"Bottom Cover, Rear Inverter",1,1.379,0.025,1.404,Mixed Material,"Aluminium ENAC43500,Sealants,Steel Unknown",,,,255,385,138,,Assembly,14
+INV-P0027,"Top Cover, Rear Inverter",1,0.144,0.023,0.167,Mixed Material,"Aluminium Unknown,Sealants",,,,6,235,235,1.3,Assembly,13
+INV-P0028,"MOSFET, Rear Inverter Power Module",12,0.087,,0.087,Mixed Material,"Brass Unknown,Copper Unknown,Plastic Unknown,Sealants",,,,71,19,18,,Assembly,
+INV-P0029,"Gasket, Rear Inverter Power Module",4,0.002,,0.002,Elastomer,Elastomer EPDM,,,,,,5,,Part,
+INV-P0030,"SH Film Capacitor, Rear Inverter",1,1.236,0.041,1.277,EE Components,"Capacitor,Plastic PPS-GF40,Plastic EP,Plastic PP,Plastic Unknown,Copper Unknown,Sealants,Steel Unknown",,,,207,142,57.9,,Assembly,16
+INV-P0031,"Cover, Rear Inverter PCB",1,0.052,0.011,0.063,Mixed Material,"Steel Unknown,Plastic Unknown",,,,167,100,5,0.5,Assembly,6
+INV-P0032,"Cover 2, Rear Inverter PCB",1,0.014,0.002,0.016,Mixed Material,"Steel Unknown,Plastic PARA,Adhesive",,,,85,44,20,0.5,Assembly,1
+INV-P0033,"Gasket, Rear Inverter Terminal",1,0.013,,0.013,Mixed Material,"Elastomer AEM,Steel Unknown",,,,87.6,31.3,12.6,,Assembly,
+INV-P0034,"Ferrite Core, Rear Inverter",1,0.264,,0.264,Others,Ferrite,,,,86.5,30.7,29,,Part,
+INV-P0035,"Holder, Rear Inverter Busbar",1,0.006,,0.006,Plastic,Plastic PBT-GF30,,,,126.09,16.82,13.59,,Part,
+INV-P0036,"Thermal Paste, Rear Inverter",2,0.032,,0.032,Mixed Material,"Sealants,Plastic Unknown",,,,141.5,22,2,,Assembly,
+INV-P0037,"Adapter, Rear Inverter Coolant Inlet",1,0.015,0.005,0.02,Mixed Material,"Plastic PA66-GF30,Aluminium Unknown",,,,68,46.2,26.1,,Assembly,2
+INV-P0038,"Adapter, Rear Inverter Coolant Outlet",1,0.014,0.005,0.019,Mixed Material,"Plastic PA66,Aluminium Unknown",,,,50.2,46.2,27.7,,Assembly,2
+INV-P0039,"NVH Foam, Rear Inverter Busbar",3,0.005,,0.005,Mixed Material,"Foam PUR,Plastic PUR,Adhesive",,,,38.5,24.33,6.46,,Assembly,
+INV-P0040,"Bracket, Rear Inverter Ferrite Core",1,0.008,0.004,0.012,Metal,Steel Unknown,,,,82,47.5,9.3,0.5,Part,2
+INV-P0041,"Sensor, Current Rear Inverter",1,0.041,0.004,0.045,EE Components,"Sensors,Plastic PBT-GF30",,,,56,33.5,21,,Assembly,2
+INV-P0042,"Ferrite Core, Rear Inverter Current Sensor 2",1,0.095,,0.095,Mixed Material,"Plastic PBT-GF30,Ceramic",,,,134.2,32,15.7,,Assembly,
+INV-P0043,"PCB, Rear Inverter Current Sensor 2",1,0.005,,0.005,EE Components,PCB,,,,95.5,12,11,,Assembly,
+INV-P0044,"Cover, Rear Inverter Current Sensor 2",1,0.003,,0.003,Plastic,Plastic PBT-GF30,,,,106,13.8,7.5,,Part,
+INV-P0045,"Bracket, Rear Inverter Cooling Plate Mounting",1,0.052,0.024,0.076,Mixed Material,"Plastic PPA-GF35,Steel Unknown,Brass Unknown",,,,191,27.1,20.5,,Assembly,8
+INV-P0046,"Bracket, Rear Inverter Power Module",1,0.044,0.006,0.05,Mixed Material,"Plastic PPA-GF35,Steel Unknown,Brass Unknown",,,,183,22,20,,Assembly,2
+INV-P0047,"Bracket 2, Rear Inverter Power Module",1,0.041,0.006,0.047,Mixed Material,"Plastic PPA-GF35,Steel Unknown,Brass Unknown",,,,183,22,20,,Assembly,2
+INV-P0048,"NVH Foam, Rear Inverter PCB",1,0.001,,0.001,Mixed Material,"Foam PUR,Adhesive",,,,38.47,25.07,6.43,,Assembly,
+INV-P0049,"Thermal Paste 2, Rear Inverter",7,0.001,,0.001,Adhesives & Sealants,Sealants,,,,10.7,10.7,,1,Part,
+INV-P0050,"Spacer, Rear Inverter Cooling Plate",4,0.006,,0.006,Plastic,Plastic PBT-GF30,,,,41,23.5,11.8,,Part,
+INV-P0051,"Locator, Rear Inverter Cooling Plate",16,0.031,,0.031,Metal,Steel Unknown,,,,13.3,12,9.2,1,Part,
+INV-P0052,"Thermal Paste 3, Rear Inverter",3,0.007,,0.007,Adhesives & Sealants,Sealants,,,,34.3,15,2,,Part,
+INV-P0053,"Holder, Rear Inverter Cooling Plate",4,0.002,,0.002,Metal,Copper Unknown,,,,17.5,13.5,9.9,,Part,

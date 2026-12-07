@@ -212,11 +212,22 @@ def match_price(head: str, species: str, attrs: dict, ctx: dict,
     返回 dict（含 method/low/high/basis/tier/key/row）或 None（目录无命中 → 交回标未定价）。
     ★ 空 `Match Head Prefix` 的 Use=Fill 行不会被名称匹配命中：
       其 `prefix` 列表为空，下面的 `for pre in row["prefix"]` 一次都不执行。
+    ★ `CNY/set` / `Quantity Basis=per set` 的行不参与单件匹配（计价单位纯度）：
+      单件不得套用整套价，否则会把一个总成的价格塞进一个零件。
     """
     head_l = (head or "").strip().lower()
     hits = []
     for row in catalog["rows"]:
         if row["use"].lower() == "calibration":
+            continue
+        # ★ 计价单位纯度：`CNY/set` / `per set` 是**整套**计价边界，单件不得直接套用。
+        #   目录里现存的 4 个 set 行（IGBT 功率模块整套 302–912、DC-Link 整套
+        #   91–234、PTC+HVAC 连接器整套 43–52）一旦被当成单件价套到一颗 MOSFET /
+        #   一个端子上，就会把一个总成价格塞进一个零件。拆解清单没有套装边界字段，
+        #   因此本匹配器**一律不返回 set 口径**——需要成套价格时另走 sub-tier 并显式
+        #   标注边界（见 workbook-spec.md「计价单位纯度」）。
+        if (row["basis_unit"].lower() == "cny/set"
+                or row["qty_basis"].lower() == "per set"):
             continue
         if not _species_ok(row, species):
             continue

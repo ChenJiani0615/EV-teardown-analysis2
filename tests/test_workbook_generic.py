@@ -63,11 +63,28 @@ import build_should_cost_workbook_v1x as gen_v1x  # noqa: E402
 BOM_COLS = len(gen_v1x.BOM_SPEC)
 PROC_COLS = len(gen_v1x.PROC_SPEC)
 
-DCDC_LEAVES = ROOT / "data" / "ex90-ultra-DCDC" / "derived" / "dcdc-leaves-v3.csv"
-DCDC_ATTRS = ROOT / "data" / "ex90-ultra-DCDC" / "derived" / "dcdc-purchased-attributes-v3.csv"
-DCDC_PRICES = ROOT / "data" / "ex90-ultra-DCDC" / "derived" / "dcdc-price-evidence-v6.csv"
-INV_LEAVES = ROOT / "data" / "ex90-rear-inverter" / "derived" / "inverter-assy-leaves.csv"
-OBCM_LEAVES = ROOT / "data" / "ex90-ultra-obcm" / "derived" / "obcm-leaves.csv"
+# ★ 数据源：优先用 tests/fixtures/ 下的**脱敏副本**（已入库，任何环境可复现）；
+#   只有脱敏副本缺失时才回退到 data/ 下的真实拆解导出（被 .gitignore 排除）。
+#   脱敏只换件号与供应商名，Name / Material Species / 重量 / 尺寸 / 材料分层 / 取证价
+#   全部原样保留，所以下方的已交付基线（Make 8 / 工序 25 / 末道 8）在两者上一致。
+FIXTURES = ROOT / "tests" / "fixtures"
+
+
+def _pick(fixture: Path, real: Path) -> Path:
+    """脱敏副本优先；缺失时回退真实数据（并让调用方知道用的是哪份）。"""
+    return fixture if fixture.exists() else real
+
+
+DCDC_LEAVES = _pick(FIXTURES / "sc-dcdc-leaves.csv",
+                    ROOT / "data" / "ex90-ultra-DCDC" / "derived" / "dcdc-leaves-v3.csv")
+DCDC_ATTRS = _pick(FIXTURES / "sc-dcdc-attrs.csv",
+                   ROOT / "data" / "ex90-ultra-DCDC" / "derived" / "dcdc-purchased-attributes-v3.csv")
+DCDC_PRICES = _pick(FIXTURES / "sc-dcdc-prices.csv",
+                    ROOT / "data" / "ex90-ultra-DCDC" / "derived" / "dcdc-price-evidence-v6.csv")
+INV_LEAVES = _pick(FIXTURES / "sc-inverter-leaves.csv",
+                   ROOT / "data" / "ex90-rear-inverter" / "derived" / "inverter-assy-leaves.csv")
+OBCM_LEAVES = _pick(FIXTURES / "sc-obcm-leaves.csv",
+                    ROOT / "data" / "ex90-ultra-obcm" / "derived" / "obcm-leaves.csv")
 
 
 def read_leaves(path: Path) -> list[dict]:
@@ -304,8 +321,8 @@ def main() -> int:
         expect(len(_ph2) == PROC_COLS,
                f"3-ProcessCost 列数 {len(_ph2)} ≠ {PROC_COLS}")
     else:
-        expect(False, "缺 DC-DC 完整输入（leaves-v3 / attrs-v3 / prices-v6），"
-                      "无法验证已交付基线未漂移")
+        expect(False, "缺 DC-DC 完整输入（sc-dcdc-leaves / sc-dcdc-attrs / sc-dcdc-prices "
+                      "脱敏副本，或 data/ 下的真实导出），无法验证已交付基线未漂移")
 
     if failures:
         print("--- 产品无关性不变量失败 ---")

@@ -1,0 +1,36 @@
+CS Part,Procurement Object,Bottom-up Model (Y/N),Route Status,Material Split Basis,AL (kg),CU (kg),STEEL (kg),PLASTIC (kg),ELASTOMER (kg),FERRITE (kg),FOAM (kg),ADHESIVE (kg),OTHER (kg),Notes,Correction Note
+DCDC-P0001,Die-cast assembly,Y,Assumed,Scenario 分层假设（需拆件称重）,0.900,,0.037,,,,0.040,0.120,,Al AC44300 壳体 + PE 泡沫 + 钢紧固件 + 结构胶；合计 1.097 kg,v2 修正：0.120 kg 由 FERRITE 列移至 ADHESIVE（species 无 Ferrite，Notes 明示结构胶）。原表按铁氧体 30 元/kg 计价，现按结构胶 60 元/kg，材料成本 +3.6 元/件
+DCDC-P0002,PCBA,N,N/A,不适用（PCBA 不做制造破拆）,,,,,,,,,,取证价为裸板面积价，须乘 PCBA 系数；供应商 SUPPLIER-A / SUPPLIER-B,PCBA 采购对象，无器件清单不可做 SMT 破拆
+DCDC-P0003,PCBA,N,N/A,不适用（PCBA 不做制造破拆）,,,,,,,,,,取证价为裸板面积价，须乘 PCBA 系数；供应商 GUANGDONG SUPPLIER-D,PCBA 采购对象，无器件清单不可做 SMT 破拆
+DCDC-P0004,Injection molding,Y,Assumed,单一材料（HDPE 由 species 判定）,,,,0.001,,,,,,,
+DCDC-P0005,Injection molding,Y,Assumed,紧固件剥离（SUPPLIER-C 卡扣为钢质）,,,,0.004,0.007,,,,,,v2 修正：0.011 kg 中含 Fastener Weight 0.007 kg 钢质卡扣，原表整件按 PA66-GF30 计价，材料成本被高估约 0.21 元/件
+DCDC-P0006,Injection molding,Y,Assumed,紧固件剥离（SUPPLIER-C 卡扣为钢质）,,,,0.004,0.007,,,,,,v2 修正：同上
+DCDC-P0007,Die-cast assembly,Y,Assumed,Scenario 分层假设（需拆件称重）,1.800,,,,,0.090,,0.019,,Al AC44300 壳体 + 铁氧体 + 密封剂；合计 1.909 kg,
+DCDC-P0008,Die-cast part,Y,Assumed,紧固件剥离（堵盖 0.001 kg 为钢质紧固件）,0.013,,0.001,,,,,,,,v2 修正：0.014 kg 中含 Fastener Weight 0.001 kg，原表整件按铝计价
+DCDC-P0009,Stamped busbar assembly,Y,Assumed,Scenario 分层假设（需拆件称重）,,0.098,0.010,,,,,,,Cu Se-Cu58 + 钢紧固；合计 0.108 kg,
+DCDC-P0010,Stamped copper part,Y,Assumed,Scenario 分层假设（需拆件称重）,,0.034,0.003,,,,,,,Cu C10300 + 钢紧固；合计 0.037 kg,
+DCDC-P0011,Overmolded terminal,Y,Assumed,Scenario 分层假设（需拆件称重）,,0.045,0.013,0.027,,,,,,Cu 0.045 + 钢 0.013 + PA6-GF10 0.027；合计 0.085 kg,
+DCDC-P0012,Wire harness,N,N/A,参考（价格取证为准）,,0.005,,0.020,,,,,,Cu 导体 0.005 + 绝缘 0.020；仅参考，不进计价,
+DCDC-P0013,Vent part,N,N/A,参考（价格取证为准）,,,,,0.001,0.001,,,,,HDPE 壳体 0.001 + 纸/膨体 0.001
+DCDC-P0014,Die-cut elastomer,N,N/A,单一材料（TPV 由 species 判定）,,,,,0.015,,,,,,
+DCDC-P0015,Die-cut elastomer,N,N/A,单一材料（TPS 由 species 判定）,,,,,0.004,,,,,,
+DCDC-P0016,Sintered ferrite,N,N/A,单一材料（Ferrite 由 species 判定）,,,,,,0.100,,,,,2 件/台
+DCDC-P0017,Ferrite + plastic overmold,N,N/A,参考（价格取证为准）,,,,0.006,,0.090,,,,PA6-GF10 包裹 0.006 + 铁氧体 0.090,
+DCDC-P0018,Consumable,N,N/A,单一材料（Sealants 由 species 判定）,,,,,,,,0.107,,3 件/台；导热膏,
+DCDC-P0019,Wound magnetics,N,N/A,参考（价格取证为准）,,0.060,,0.033,,0.050,,,,Cu 0.060 + 铁氧体 0.050 + PA 骨架 0.033；2 件/台,
+DCDC-P0020,Overmolded terminal,Y,Assumed,Scenario 分层假设（需拆件称重）,,0.012,0.008,0.011,,,,,,Cu 0.012 + 钢 0.008 + PP-H-T20 0.011；合计 0.031 kg,
+DCDC-P0021,Stamped spring,N,N/A,单一材料（Steel 由 species 判定）,,,0.015,,,,,,,4 件/台,
+DCDC-P0022,Standard fastener,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,Pan Head Torx Screw Full Thread Flat Point；挂靠 3 个父件：PN-REDACTED / PN-REDACTED / PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0023,Standard fastener,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,Pan Head Torx Screw Full Thread Flat Point；挂靠 1 个父件：PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0024,Standard fastener,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,Pan Head Torx Screw Full Thread Flat Point；挂靠 1 个父件：PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0025,Standard fastener,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,Pan Head Torx Screw Full Thread Flat Point With Washer；挂靠 1 个父件：PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0026,Standard fastener,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,Washer Head Torx Screw Full Thread Flat Point；挂靠 2 个父件：PN-REDACTED / PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0027,Elastomer seal,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,O Ring；挂靠 2 个父件：PN-REDACTED / PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0028,Elastomer seal,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,O Ring；挂靠 1 个父件：PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0029,Standard fastener,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,Hexagonal Spin Washer Nyloc Nut；挂靠 2 个父件：PN-REDACTED / PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0030,Elastomer seal,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,O Ring；挂靠 1 个父件：PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0031,Standard fastener,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,Washer Head Torx Screw Full Thread Flat Point；挂靠 1 个父件：PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0032,Standard fastener,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,Pan Head Torx Screw Full Thread Flat Point；挂靠 1 个父件：PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0033,Elastomer seal,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,O Ring；挂靠 1 个父件：PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0034,Standard fastener,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,Washer Head Torx Screw Full Thread Flat Point；挂靠 1 个父件：PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"
+DCDC-P0035,Elastomer seal,N,N/A,不适用：标准件按采购价计价，不做制造破拆；其钢/弹性体重量已计入父件的 STEEL / ELASTOMER 列，此处填数会重复计量,,,,,,,,,,O Ring；挂靠 1 个父件：PN-REDACTED,"v3 补齐：v2 因 build_leaf_list.py 的 `and r[""total_weight""]` 过滤而被整行丢弃，导致 0 元计价"

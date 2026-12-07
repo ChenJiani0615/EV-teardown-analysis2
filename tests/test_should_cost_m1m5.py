@@ -170,7 +170,10 @@ def main() -> int:
            f"[G] 分层材料成本算错：{g4['base']}")
 
     # ================================================ E 目录闸门（空白前缀保证）
-    expect(catalog["n_rows"] == 90, f"[E] 目录应为 90 行，实际 {catalog['n_rows']}")
+    # ★ 91 = 原 90 行 + 本次新增的 inductor_power_unspec（功率磁件 CNY/kg 族）。
+    #   该族的加入是「无同类价格族就标 Unknown」这条规则的配套：绕线电感原先没有
+    #   任何同族档，只能被跨类别包络借价，这是必须补的族，不是凑覆盖率。
+    expect(catalog["n_rows"] == 91, f"[E] 目录应为 91 行，实际 {catalog['n_rows']}")
     expect(not catalog["missing_cols"],
            f"[E] 目录缺必需列：{catalog['missing_cols']}")
     blank_fill = [r for r in catalog["rows"]
@@ -388,7 +391,7 @@ def main() -> int:
     # ★ 这组断言原在 V1 专属测试 test_should_cost_rules.py 里；V1 生成器退役后
     #   规则本身仍在 v1x（5-Opportunities + load_opps），故按 v1x 口径重写，不放宽。
     opps = bscw.load_opps(OPPS)
-    expect(len(opps) == 4, f"[G] 机会表应读入 4 条，实际 {len(opps)}")
+    expect(len(opps) == 5, f"[G] 机会表应读入 5 条，实际 {len(opps)}")
     # 外部条目的可信度不得由 CSV 带进 Verified / HV 档
     expect(all(o["conf"] == "Hypothetical" for o in opps),
            f"[G] 外部条目一律 Hypothetical，实际 {[o['conf'] for o in opps]}")
@@ -445,17 +448,26 @@ def main() -> int:
             return ws2.cell(row=rows[part], column=ix[col]).value
 
         # ------------------------------------------------ A 每件出价，弱证据标暂估
-        expect(cell("S01", "Price Method") == "M5",
-               f"[A] 缺尺寸的 PCB 应给 M5 暂估，实际 {cell('S01', 'Price Method')!r}")
+        # ★ S01 是 species=FR4、尺寸 180×140 mm 的裸板。它过去走的是 M5「跨类别按件价
+        #   包络」（2–912 元/件），那是拿别的族的件价给 PCB 借价。现改为命中
+        #   pcb_bare_area 的面积档（CNY/m2 × 长×宽）→ M4，父档回退（层数/铜厚未知）。
+        #   因此这里断言的是 M4 + 面积换算 + 属性缺失，而不是 M5 + 规划暂估。
+        expect(cell("S01", "Price Method") == "M4",
+               f"[A] 已知长宽的 PCB 应走 M4 面积档，实际 {cell('S01', 'Price Method')!r}")
         expect((cell("S01", "Unit Price (= Base)") or 0) > 0,
                f"[A] PCB 应有正数单价，实际 {cell('S01', 'Unit Price (= Base)')!r}")
         expect(cell("S01", "Counted In Total") == "Y",
                "[A] 独立实物件应计入合计")
         basis01 = str(cell("S01", "Unit Price Basis") or "")
-        expect("规划暂估" in basis01 and "补什么" in basis01,
-               f"[A] 暂估须说明性质及补证要求，实际 {basis01[:120]!r}")
-        expect("pcb_bare_area" in basis01,
-               f"[A] 未定价行应点名命中的父档，实际 {basis01[:160]!r}")
+        expect(basis01.startswith("[假设]") and "属性缺失" in basis01,
+               f"[A] 父档回退须以 [假设] 开头并点出缺失属性，实际 {basis01[:120]!r}")
+        expect("pcb_bare_area" in basis01 and "CNY/m2" in basis01,
+               f"[A] 必须点名命中的父档且写明按面积换算，实际 {basis01[:160]!r}")
+        expect("mg" not in basis01 and "跨类别" not in basis01,
+               f"[A] 不得残留跨类别借价痕迹，实际 {basis01[:160]!r}")
+        fit01 = str(cell("S01", "Fit Check") or "")
+        expect("父档回退" in fit01 and "按面积换算" in fit01,
+               f"[A] Fit Check 须写明父档回退与换算方式，实际 {fit01!r}")
 
         # 每行 Counted Amount 必须是 IF 包裹的公式（Y 才算），不是裸乘法
         for p, rr in rows.items():
@@ -559,8 +571,14 @@ def main() -> int:
             expect(k in ppt, f"[D] PPT_EXPORT 缺键：{k}")
         expect("complete" in str(ppt.get("completeness", "")),
                f"[D] 出价完整性应与 M5 占比分开，实际 {ppt.get('completeness')!r}")
-        expect(ppt.get("unpriced_n") == 0,
-               f"[D] unpriced_n 应为 0，实际 {ppt.get('unpriced_n')!r}")
+        # ★ unpriced_n 现在是公式（=B{未定价件数}），不再在 Python 里算死。
+        #   断言它确实是公式且指向 4-Summary 的披露格，而不是断言字面 0：
+        #   本 fixture 全部件都有同族档或质量轴，所以 Excel 求值后必为 0。
+        expect(str(ppt.get("unpriced_n", "")).startswith("="),
+               f"[D] unpriced_n 必须是公式（与披露格同源），实际 {ppt.get('unpriced_n')!r}")
+        for k in ("unpriced_share", "coverage_by_mass", "no_family_n", "ppc_label"):
+            expect(str(ppt.get(k, "")).startswith("="),
+                   f"[D] 缺价披露键 {k} 必须是公式，实际 {ppt.get(k)!r}")
         expect("PPC = MAT + VA" in str(ppt.get("caliber", "")),
                f"[D] 必须带口径声明，实际 {ppt.get('caliber')!r}")
         expect("不导出" in str(ppt.get("topn", "")),
@@ -672,10 +690,11 @@ def main() -> int:
             body5.append({k: ws5.cell(row=rr, column=c).value
                           for k, c in i5.items()})
             rr += 1
-        expect(len(body5) == 4,
-               f"[G] 机会表应写入 4 条（--opps 生效），实际 {len(body5)}")
-        # 归属列语义：值必须与列名一致；MAT 与 VA 是同一成本项目，
-        # 不得同时归属（否则同一笔节省被计两次）；Tooling 是独立的 CapEx 轴，可与 MAT 并存。
+        expect(len(body5) == 5,
+               f"[G] 机会表应写入 5 条（--opps 生效），实际 {len(body5)}")
+        # 归属列语义：每列**只**判自己的取值域。MAT 与 VA 是两个不同的成本项目，
+        # 同一项设计变化（如一体压铸）可以同时降低材料与装配工时，因此**允许同时归属**；
+        # 「同一笔节省不得计两次」由「毛潜力单值 + 防重复计数组」承担，不由归属列互斥承担。
         for row in body5:
             expect(row["MAT Impact"] in (None, "", "无", "MAT"),
                    f"[G] MAT Impact 只接受 MAT/无/空，实际 {row['MAT Impact']!r}")
@@ -683,8 +702,33 @@ def main() -> int:
                    f"[G] VA Impact 只接受 VA/无/空，实际 {row['VA Impact']!r}")
             expect(row["Tooling Impact"] in (None, "", "无", "Tooling"),
                    f"[G] Tooling Impact 只接受 Tooling/无/空，实际 {row['Tooling Impact']!r}")
-            expect(not (row["MAT Impact"] == "MAT" and row["VA Impact"] == "VA"),
-                   f"[G] {row['ID']} 不得同时归属 MAT 与 VA（同一成本项目只计一次）")
+            # 毛潜力是**单值**：若按归属列各记一份，同一节省就会被拆成两笔。
+            # 允许为空（未量化），但不允许是字符串/列表这类"按列拆分"的形态。
+            expect(row["毛潜力 (CNY/pc)"] is None
+                   or isinstance(row["毛潜力 (CNY/pc)"], (int, float)),
+                   f"[G] {row['ID']} 毛潜力必须是单值数值或空，不得按归属列拆分，"
+                   f"实际 {row['毛潜力 (CNY/pc)']!r}")
+            expect(bool(str(row["防重复计数组"] or "").strip()),
+                   f"[G] {row['ID']} 防重复计数组不得为空 —— 它是去重的唯一载体")
+        # 同时影响 MAT 与 VA 的条目必须被原样保留（不被互斥规则改写）
+        dual = [r["ID"] for r in body5
+                if r["MAT Impact"] == "MAT" and r["VA Impact"] == "VA"]
+        expect(dual == ["O4"],
+               f"[G] 同时影响 MAT 与 VA 的条目被改写了：期望 ['O4']，实际 {dual}")
+        # 非法值必须回退成「无」，而不是留原样或被映射到别的列
+        o5 = next((r for r in body5 if r["ID"] == "O5"), None)
+        expect(o5 is not None, "[G] 越界值用例 O5 未写入机会表")
+        if o5 is not None:
+            expect(o5["MAT Impact"] == "MAT",
+                   f"[G] O5 合法值 MAT 被误改：{o5['MAT Impact']!r}")
+            expect(o5["VA Impact"] == "无",
+                   f"[G] O5 越界值 X 未回退为「无」：{o5['VA Impact']!r}")
+            expect(o5["Tooling Impact"] == "无",
+                   f"[G] O5 越界值 XX 未回退为「无」：{o5['Tooling Impact']!r}")
+        # 同组条目共享去重组号：去重语义按组生效，不按归属列生效
+        grp_a = {r["ID"] for r in body5 if r["防重复计数组"] == "GRP-A"}
+        expect(grp_a == {"O1", "O2"},
+               f"[G] 同防重复计数组应覆盖 O1/O2，实际 {sorted(grp_a)}")
         # 净潜力必须由毛 − Effort 计算，不得由 CSV 直给
         for row in body5:
             f_ = str(row["净潜力 (CNY/pc)"] or "")

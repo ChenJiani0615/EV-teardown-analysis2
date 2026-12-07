@@ -49,11 +49,18 @@ def main():
                  "Material Group": "Metal", "Material Species": "Steel"},
                 {"CS Part": "A", "Name": "Adhesive", "Quantity": "1",
                  "Material Group": "Chem", "Material Species": "Sealants"},
-                {"CS Part": "U", "Name": "Unknown electronic assembly", "Quantity": "",
-                 "Material Group": "EE Components", "Material Species": "EE Components"},
+                # U：数量缺失的通用件，但**族可识别**（fuse → fuse_ceramic）
+                #    → 必须给出同族代理价 + 暂估数量。
+                {"CS Part": "U", "Name": "Fuse, HV", "Quantity": "",
+                 "Material Group": "EE Components", "Material Species": "Ceramic"},
+                # X：既无同族可识别件名，也无可用材料种（EE 类别）
+                #    → 必须 Unknown，**绝不得**被跨类别包络强行定价。
+                {"CS Part": "X", "Name": "Unknown electronic assembly",
+                 "Quantity": "1", "Material Group": "EE Components",
+                 "Material Species": "EE Components"},
             ])
         leaves = cost.load_leaves(bom)
-        assert leaves[-1]["qty"] == 1 and leaves[-1]["qty_assumed"]
+        assert leaves[-2]["qty"] == 1 and leaves[-2]["qty_assumed"]
         assert leaves[1]["qty"] == 4 and "每台" in leaves[1]["qty_basis"]
         anonymous = work / "anonymous.csv"
         anonymous.write_text("CS Part,Quantity,Material Group\n,0,EE Components\n", encoding="utf-8")
@@ -65,12 +72,14 @@ def main():
                                         ("F", 1, 2), ("A", 3, 4))}
         out = work / "test.xlsx"
         result = cost.build(leaves, out, catalog=catalog, prices=evidence)
-        assert result["priced"] == 5 and result["unpriced"] == 0
+        # ★ 5 件有价 + 1 件 Unknown。Unknown 不是“漏算”：它是 mandate 要求
+        #   显式披露的缺价件，不得用别的类别价格填成 6 件全有价。
+        assert result["priced"] == 5 and result["unpriced"] == 1, result
         wb = load_workbook(out)
         assert wb.calculation.fullCalcOnLoad and wb.calculation.forceFullCalc
         bom_ws = wb["2-BOM"]
         head = {bom_ws.cell(4, col).value: col for col in range(1, 29)}
-        rows = {bom_ws.cell(row, head["Part No"]).value: row for row in range(5, 12)}
+        rows = {bom_ws.cell(row, head["Part No"]).value: row for row in range(5, 13)}
         val = lambda part, column: bom_ws.cell(rows[part], head[column]).value
         assert val("P", "Counted In Total") == "Y"
         assert val("C", "Counted In Total") == "N"
@@ -82,9 +91,37 @@ def main():
                    for row in range(12, bom_ws.max_row + 1))
         assert val("U", "Price Method") == "M5"
         assert val("U", "Price Low") > 0 and val("U", "Price High") > val("U", "Price Low")
-        assert "规划暂估" in val("U", "Unit Price Basis")
+        # ★ U 现在命中的是**同族**目录档（fuse_ceramic），不是跨类别包络：
+        #   父档有子档而 rating_A 缺失 → 必须写 [假设] + 点名父档 + 工程包络。
+        ubasis = str(val("U", "Unit Price Basis"))
+        assert ubasis.startswith("[假设]") and "属性缺失" in ubasis
+        assert "fuse_ceramic" in ubasis and "跨类别" not in ubasis
         assert "暂定 1" in val("U", "Quantity Basis")
         assert "暂估" in val("U", "Counted Note")
+        # ★ 无同类价格族 = 不出价。必须同时满足：方法=未定价、无单价、
+        #   不计入合计、Fit=Unknown、且说明里点名要补什么。
+        assert val("X", "Price Method") == "未定价", val("X", "Price Method")
+        assert val("X", "Unit Price (= Base)") is None
+        assert val("X", "Price Low") is None and val("X", "Price High") is None
+        assert val("X", "Counted In Total") == "N"
+        assert "Unknown" in str(val("X", "Fit Check")), val("X", "Fit Check")
+        assert str(val("X", "Unit Price Basis")).startswith("[Unknown]")
+        assert "补什么" in val("X", "Unit Price Basis")
+        assert "未定价" in val("X", "Counted Note")
+        # 4-Summary 必须把缺价摆出来，且不得把不完整总额写成完整 PPC。
+        summary_ws = wb["4-Summary"]
+        labels4 = {summary_ws.cell(row, 1).value: row
+                   for row in range(1, summary_ws.max_row + 1)}
+        gap_row = labels4.get("成本覆盖缺口（无同类价格族 = 不出价）")
+        assert gap_row, "4-Summary 必须含『成本覆盖缺口』披露块"
+        ppc_lab_row = labels4.get("PPC 口径")
+        assert ppc_lab_row, "缺口块内必须有『PPC 口径』一行"
+        gap_text = str(summary_ws.cell(ppc_lab_row, 2).value or "")
+        assert gap_text.startswith("=") and "不完整 PPC" in gap_text
+        unpriced_n_row = labels4.get("未定价件数")
+        assert unpriced_n_row and "未定价" in str(summary_ws.cell(unpriced_n_row, 2).value)
+        a1 = str(wb["4-Summary"]["A1"].value or "")
+        assert "不完整 PPC" in a1 and "质量覆盖" in a1
         chem = val("RESERVE-CHEM", "Unit Price (= Base)")
         fast = val("RESERVE-FAST", "Unit Price (= Base)")
         assert f"$Y${rows['A']}" in chem and f"$Y${rows['F']}" in fast

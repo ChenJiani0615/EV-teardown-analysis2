@@ -1,0 +1,12 @@
+CS Part,Procurement Object,Price Low (CNY),Price High (CNY),Price Class,Price Type,Price Status,Price Basis,Bare PCB Proxy (CNY),Bare PCB Proxy Basis,Delivered Price Boundary,Source Date
+DCDC-P0002,PCBA (populated),25.9,103.6,C,Parametric Estimate,Estimated,裸板面积价 900–1800 元/m²（嘉立创/华秋 2026-10-28，打样/小批量口径，非汽车量产价）× 0.01152 m² = 10.35–20.74，× PCBA 系数 2.5–5.0（裸板约占 PCBA 20–40%）；层数/铜厚/叠构/器件清单 Unknown,14.65,900–1800 元/m² × 0.01152 m²，取几何均值,Estimated delivered at assembly plant,2026-10-28
+DCDC-P0003,PCBA (populated),152.0,608.2,C,Parametric Estimate,Estimated,裸板面积价 900–1800 元/m²（嘉立创/华秋 2026-10-28）× 0.06757 m² = 60.8–121.6，× PCBA 系数 2.5–5.0；290×233×37.3 为板+铜排+散热复合 Assembly，37.3 mm 不可当作裸板厚度；器件清单 Unknown,86.0,900–1800 元/m² × 0.06757 m² = 60.8–121.6，取几何均值 √(60.8×121.6)=86.0。★ v6 修正：原填 304.0（= PCBA 交付价 Base），属列错位，已改回裸板口径,Estimated delivered at assembly plant,2026-10-28
+DCDC-P0012,Wire harness,8,30,D,Unsupported Assumption,Estimated,信号线束类比（150 mm 跨接；v4 逆变器工作簿同档 8–30 元）；无当期取证,,,Estimated delivered at assembly plant,2026-11-03
+DCDC-P0013,Vent part,5,20,D,Unsupported Assumption,Estimated,SUPPLIER-E AMF300114 同类透气阀宽区间（v4 逆变器工作簿同档 5–20 元）；无当期取证,,,Estimated delivered at assembly plant,2026-11-03
+DCDC-P0014,Die-cut elastomer,2,10,D,Unsupported Assumption,Estimated,TPV 模切密封圈类比（180×132×4 mm）；无当期取证,,,Estimated delivered at assembly plant,2026-11-03
+DCDC-P0015,Die-cut elastomer,2,10,D,Unsupported Assumption,Estimated,TPS 模切密封圈类比（250×300×1.6 mm）；无当期取证,,,Estimated delivered at assembly plant,2026-11-03
+DCDC-P0016,Sintered ferrite,5,20,D,Unsupported Assumption,Estimated,铁氧体磁芯类比（58×38×11 mm；区间 25–80 元/kg 小磁芯取低端）；无当期取证,,,Estimated delivered at assembly plant,2026-11-03
+DCDC-P0017,Ferrite + plastic overmold,10,35,D,Unsupported Assumption,Estimated,铁氧体磁芯 + PA6-GF10 包裹类比（120×73×25.4 mm）；无当期取证,,,Estimated delivered at assembly plant,2026-11-03
+DCDC-P0018,Consumable,2,29,B,Comparable Market Price,Estimated,1688 导热膏 60–800 元/kg（2026-10-28 检索）× 0.0357 kg/件；分销/零售价 ≠ 汽车量产价,,,Estimated delivered at assembly plant,2026-10-28
+DCDC-P0019,Wound magnetics,15,60,D,Unsupported Assumption,Estimated,E30500102 findchips 检索无结果（2026-11-03）；按 160×82×20.5 mm 绕线电感类比,,,Estimated delivered at assembly plant,2026-11-03
+DCDC-P0021,Stamped spring,0.5,2,D,Unsupported Assumption,Estimated,安装弹簧类比（线径 1.19 mm / 自由高 38.1 mm，4 件/台）；无当期取证,,,Estimated delivered at assembly plant,2026-11-03

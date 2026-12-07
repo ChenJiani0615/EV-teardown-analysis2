@@ -72,8 +72,8 @@ def func_prefix_for(product: str, override: str | None = None) -> str:
 # ================================================================ 外购判定
 # 必须锚定名称开头，否则 "Cover, Rear Inverter PCB" 会被 "PCB" 误判为外购。
 # 命中即为外购（Buy）；不命中即为自制候选（Make）。
-# 注意：这只是"候选"。真正的 Make/Buy 由生成器的口径决定（v2 的三层口径把所有叶件
-# 都当 Purchased）；但材料成本、工艺路由的建立只对 Make 候选有意义。
+# 注意：这只是"候选"。真正的 Make/Buy 由生成器的口径决定；材料成本、工艺路由的建立
+# 只对 Make 候选有意义。
 BUY_RE = re.compile(
     r"^(PCB\b|PCBA\b|SH Film Capacitor|Film Capacitor|Capacitor|MOSFET|IGBT|Diode|"
     r"Ferrite Core|Connector|Fuse|Sensor|Jumper Harness|Thermal Paste|Breather|"
@@ -314,7 +314,7 @@ def route_strength(route_text: str) -> str:
 
 
 def to_step_dicts(steps: list[tuple], basis: str = "模板") -> list[dict]:
-    """把工序元组转成生成器用的 step dict（v2 的 step() 同构）。
+    """把工序元组转成生成器用的 step dict。
 
     * rate 为 None → 外协工序：cycle 置 None（无设备节拍），cons 保留 ("outsrc", 参数ID, 基数)；
     * 其余 → cycle 为固定秒数，cons 为固定耗材额。

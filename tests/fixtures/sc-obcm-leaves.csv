@@ -1,0 +1,15 @@
+CS Part,Name,Quantity,Part Weight,Fastener Weight,Total Weight (kg),Material Group,Material Species,Material Species (Tested),Manufacturer,Marking Number,Length,Width,Height,Thickness (T),Part Type,Number of Interface,Depth
+OBCM-P0001,"PCB, OBCM",1,1.862,0.015,1.877,EE Components,PCB,,,,420.0,220.0,65.0,,Assembly,8,3
+OBCM-P0002,"Top Cover, OBCM",1,0.366,,0.366,Mixed Material,"Aluminium Unknown,Sealants",,,,255.0,465.0,28.4,1.09,Part,,3
+OBCM-P0003,"PCB 2, OBCM",1,0.005,,0.005,EE Components,PCB,,,,44.0,32.5,1.6,,Assembly,,3
+OBCM-P0004,"PCB 3, OBCM",1,0.12,0.016,0.136,EE Components,PCB,,,,262.0,125.0,40.0,,Assembly,9,3
+OBCM-P0005,"Connector, OBCM",1,0.049,0.004,0.053,EE Components,"Connector,Plastic PA,Plastic PBT,Plastic Unknown,Copper Unknown,Elastomer Unknown,Steel Unknown",,,,89.0,54.0,37.1,,Assembly,2,3
+OBCM-P0006,"Connector 2, OBCM",1,0.08,0.008,0.088,EE Components,"Connector,Plastic PA,Plastic PBT,Copper Unknown,Steel Unknown,Elastomer Unknown",,,,104.5,54.2,40.0,,Assembly,4,3
+OBCM-P0007,"Inductor, OBCM",1,1.244,0.006,1.25,EE Components,"EE Components,Aluminium Unknown,Ferrite,Plastic Unknown,Steel Unknown,Sealants",,,,167.0,50.0,45.7,,Assembly,2,3
+OBCM-P0008,"Cover, OBCM PCB",1,0.009,,0.009,Plastic,Plastic PC-ABS,,,,56.75,33.36,27.0,,Part,,3
+OBCM-P0009,"Cover 2, OBCM PCB",1,0.518,0.019,0.537,Metal,Aluminium ENAC46000,,,,217.0,275.0,40.0,,Part,10,3
+OBCM-P0010,"Cover 3, OBCM PCB",1,0.115,,0.115,Plastic,Plastic PC-ABS,,,,215.0,330.0,25.0,,Part,,3
+OBCM-P0011,"Casing, OBCM",1,4.789,,4.789,Mixed Material,"Aluminium ENAC43400,Sealants",,,,203.0,520.0,86.0,,Assembly,,3
+OBCM-P0012,"Breather, OBCM",1,0.001,0.001,0.002,Mixed Material,"Plastic PBT,Paper",,,,,,13.3,,Assembly,,3
+OBCM-P0013,"Thermal Paste, OBCM",14,0.196,,0.196,Adhesives & Sealants,Sealants,,,,,,,,Part,,3
+OBCM-P0014,"Inductor 2, OBCM",1,1.308,0.006,1.314,EE Components,"EE Components,Aluminium Unknown,Copper Unknown,Ferrite,Plastic Unknown",,,,146.0,91.2,52.2,,Assembly,2,3

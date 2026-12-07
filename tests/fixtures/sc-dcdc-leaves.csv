@@ -1,0 +1,36 @@
+CS Part,Name,Quantity,Part Weight,Fastener Weight,Total Weight (kg),Material Group,Material Species,Material Species (Tested),Manufacturer,Marking Number,Length,Width,Height,Thickness (T),Part Type,Number of Interface,Depth,Parent Part No,Mass Accounting
+DCDC-P0001,"Top Cover, DC-DC Converter",1,1.06,0.037,1.097,Mixed Material,"Aluminium AC44300,Foam PE,Steel Unknown,Adhesive",,,,250,305,96,,Assembly,10,,,本行 Total Weight 独立计入质量基线
+DCDC-P0002,"PCB, DC-DC Converter",1,0.047,0.01,0.057,EE Components,PCB,,,,120,96,12,,Assembly,8,,,本行 Total Weight 独立计入质量基线
+DCDC-P0003,"PCB 2, DC-DC Converter",1,0.649,0.043,0.692,EE Components,PCB,,,,290,233,37.3,,Assembly,31,,,本行 Total Weight 独立计入质量基线
+DCDC-P0004,Cap,1,0.001,,0.001,Plastic,Plastic HDPE,,,,,,13.6,,Part,,,,本行 Total Weight 独立计入质量基线
+DCDC-P0005,"Cooling Pipe, Inlet",1,0.004,0.007,0.011,Plastic,Plastic PA66-GF30,,,,53,41.05,16.05,,Part,2,,,本行 Total Weight 独立计入质量基线
+DCDC-P0006,"Cooling Pipe, Outlet",1,0.004,0.007,0.011,Plastic,Plastic PA66-GF30,,,,53,41.05,16.07,,Part,2,,,本行 Total Weight 独立计入质量基线
+DCDC-P0007,"Bottom Cover, DC-DC Converter",1,1.909,,1.909,Mixed Material,"Aluminium AC44300,Ferrite,Sealants",,,,282,333,30,,Assembly,,,,本行 Total Weight 独立计入质量基线
+DCDC-P0008,"Plug, DC-DC Converter",1,0.013,0.001,0.014,Metal,Aluminium Unknown,,,,,,23.5,,Part,1,,,本行 Total Weight 独立计入质量基线
+DCDC-P0009,"Busbar, DC-DC Converter",1,0.098,0.01,0.108,Mixed Material,"Copper Se-Cu58,Steel Unknown,Plastic Unknown",,,,195,46,31.3,2,Assembly,3,,,本行 Total Weight 独立计入质量基线
+DCDC-P0010,"Busbar 2, DC-DC Converter",1,0.034,0.003,0.037,Metal,Copper C10300,,,,62.5,35.2,6,2,Part,1,,,本行 Total Weight 独立计入质量基线
+DCDC-P0011,"Terminal, DC-DC Converter Output",1,0.072,0.013,0.085,EE Components,"EE Components,Plastic PA6-(GF10+GB20),Copper Unknown,Aluminium Unknown,Steel Unknown",,,,63.23,62.05,40.41,,Assembly,2,,,本行 Total Weight 独立计入质量基线
+DCDC-P0012,"Jumper Harness, DC-DC Converter",1,0.013,0.012,0.025,Wire Harness,Wire Harness,,,,150,,,,Assembly,2,,,本行 Total Weight 独立计入质量基线
+DCDC-P0013,"Breather, DC-DC Converter",1,0.001,0.001,0.002,Mixed Material,"Plastic PBT,Paper",,,,,,13.16,,Assembly,,,,本行 Total Weight 独立计入质量基线
+DCDC-P0014,"Gasket, DC-DC Converter",1,0.015,,0.015,Elastomer,Elastomer TPV,,,,180,132,4,,Part,,,,本行 Total Weight 独立计入质量基线
+DCDC-P0015,"Gasket 2, DC-DC Converter",1,0.004,,0.004,Elastomer,Elastomer TPS,,,,250,300,1.6,,Part,,,,本行 Total Weight 独立计入质量基线
+DCDC-P0016,"Ferrite Core, DC-DC Converter",2,0.1,,0.1,Others,Ferrite,,,,58.35,38.08,11,,Part,,,,本行 Total Weight 独立计入质量基线
+DCDC-P0017,"Ferrite Core 2, DC-DC Converter",1,0.09,0.006,0.096,Mixed Material,"Plastic PA6-GF10,Ferrite",,,,120,73,25.4,,Assembly,4,,,本行 Total Weight 独立计入质量基线
+DCDC-P0018,"Thermal Paste, DC-DC Converter",3,0.107,,0.107,Adhesives & Sealants,Sealants,,,,,,,,Part,,,,本行 Total Weight 独立计入质量基线
+DCDC-P0019,"Inductor, DC-DC Converter",2,0.143,,0.143,EE Components,"EE Components,Plastic PA6-(GF10+GB20),Plastic PA66,Copper Unknown",,,,160,82,20.5,,Assembly,,,,本行 Total Weight 独立计入质量基线
+DCDC-P0020,"Terminal, DC-DC Converter Input",1,0.023,0.008,0.031,EE Components,"EE Components,Plastic PP-H-T20,Copper Unknown,Aluminium Unknown,Steel Unknown",,,,93.5,53.6,40,,Assembly,2,,,本行 Total Weight 独立计入质量基线
+DCDC-P0021,"Spring, DC-DC Converter Mounting",4,0.015,,0.015,Metal,Steel Unknown,,,,,,38.1,,Part,,,,本行 Total Weight 独立计入质量基线
+DCDC-P0022,Pan Head Torx Screw Full Thread Flat Point,14,,0.051,,Metal,Steel Unknown,,,,,,,,Standard,,,DCDC-P0001 / DCDC-P0011 / DCDC-P0020,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0023,Pan Head Torx Screw Full Thread Flat Point,8,,0.01,,Metal,Steel Unknown,,,,,,,,Standard,,,DCDC-P0002,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0024,Pan Head Torx Screw Full Thread Flat Point,27,,0.039,,Metal,Steel Unknown,,,,,,,,Standard,,,DCDC-P0003,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0025,Pan Head Torx Screw Full Thread Flat Point With Washer,4,,0.004,,Metal,Steel Unknown,,,,,,,,Standard,,,DCDC-P0003,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0026,Washer Head Torx Screw Full Thread Flat Point,4,,0.012,,Metal,Steel Unknown,,,,,,,,Standard,,,DCDC-P0005 / DCDC-P0006,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0027,O Ring,4,,0.002,,Elastomer,Elastomer Unknown,,,,,,,,Standard,,,DCDC-P0005 / DCDC-P0006,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0028,O Ring,1,,0.001,,Elastomer,Elastomer Unknown,,,,,,,,Standard,,,DCDC-P0008,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0029,Hexagonal Spin Washer Nyloc Nut,4,,0.013,,Mixed Material,"Steel Unknown,Plastic Unknown",,,,,,,,Standard,,,DCDC-P0009 / DCDC-P0010,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0030,O Ring,1,,0.001,,Elastomer,Elastomer Unknown,,,,,,,,Standard,,,DCDC-P0011,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0031,Washer Head Torx Screw Full Thread Flat Point,1,,0.005,,Metal,Steel Unknown,,,,,,,,Standard,,,DCDC-P0011,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0032,Pan Head Torx Screw Full Thread Flat Point,2,,0.012,,Metal,Steel Unknown,,,,,,,,Standard,,,DCDC-P0012,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0033,O Ring,1,,0.001,,Elastomer,Elastomer Unknown,,,,,,,,Standard,,,DCDC-P0013,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0034,Washer Head Torx Screw Full Thread Flat Point,4,,0.006,,Metal,Steel Unknown,,,,,,,,Standard,,,DCDC-P0017,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
+DCDC-P0035,O Ring,2,,0.001,,Elastomer,Elastomer Unknown,,,,,,,,Standard,,,DCDC-P0020,紧固件重量已含在父件 Total Weight 内；本行只计成本，不计量重
