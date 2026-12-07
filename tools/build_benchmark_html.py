@@ -10,6 +10,7 @@ import json
 import math
 import re
 from pathlib import Path
+from itertools import zip_longest
 from openpyxl import load_workbook
 
 SECTIONS = ['Summary', 'Vehicle & Product Introduction', 'Exploded View',
@@ -32,18 +33,18 @@ def read_book(path):
     try:
         for ws in formula:
             rows=[]
-            for row in ws:
+            for row_number, (row, cached_row) in enumerate(zip_longest(ws.iter_rows(), cached[ws.title].iter_rows(), fillvalue=()),1):
                 cells=[]
-                for c in row:
-                    if c.value is None:
+                for c, cached_cell in zip_longest(row, cached_row, fillvalue=None):
+                    if c is None or c.value is None:
                         cells.append(None); continue
-                    v=cached[ws.title][c.coordinate].value
-                    if c.data_type == 'f' and v is None and cached[ws.title][c.coordinate].data_type == 'str':
+                    v=cached_cell.value if cached_cell is not None else None
+                    if c.data_type == 'f' and v is None and getattr(cached_cell,'data_type',None) == 'str':
                         v=''  # Excel recalculated an intentional empty-string result.
                     ref=f'{ws.title}!{c.coordinate}'
                     if c.data_type == 'f' and v is None:
                         warnings.append(f'{ref}: missing formula cache; recalculate and save in local Excel')
-                    if cached[ws.title][c.coordinate].data_type == 'e':
+                    if getattr(cached_cell,'data_type',None) == 'e':
                         warnings.append(f'{ref}: Excel error {v}'); v=None
                     if isinstance(v,float) and not math.isfinite(v):
                         warnings.append(f'{ref}: nonfinite value'); v=None
@@ -51,7 +52,7 @@ def read_book(path):
                         v=str(v)
                     cells.append(dict(value=v,ref=ref,formula=c.data_type=='f'))
                 while cells and cells[-1] is None: cells.pop()
-                if cells: rows.append(dict(row=row[0].row,cells=cells))
+                if cells: rows.append(dict(row=row_number,cells=cells))
             sheets[ws.title]=rows
     finally:
         formula.close(); cached.close()

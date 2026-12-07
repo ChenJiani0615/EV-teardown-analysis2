@@ -16,6 +16,16 @@ def synthetic_cost(path,base=13,partial=False):
     w.save(path)
 
 class HtmlTests(unittest.TestCase):
+    def test_sparse_rows_and_streamed_cache_reads(self):
+        from unittest.mock import patch
+        from openpyxl.worksheet._read_only import ReadOnlyWorksheet
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'sparse.xlsx';w=Workbook();ws=w.active;ws.title='A-Mech'
+            ws['B2']='sparse value';ws['D100']='later row';w.save(p)
+            with patch.object(ReadOnlyWorksheet,'__getitem__',side_effect=AssertionError('random worksheet access')):
+                book=h.read_book(p)
+            self.assertEqual([r['row'] for r in book['sheets']['A-Mech']],[2,100])
+            self.assertEqual(book['sheets']['A-Mech'][0]['cells'][1]['ref'],'A-Mech!B2')
     def test_two_assemblies_and_full_tables(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'cost.xlsx'
