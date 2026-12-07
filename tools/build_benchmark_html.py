@@ -38,6 +38,8 @@ def read_book(path):
                     if c.value is None:
                         cells.append(None); continue
                     v=cached[ws.title][c.coordinate].value
+                    if c.data_type == 'f' and v is None and cached[ws.title][c.coordinate].data_type == 'str':
+                        v=''  # Excel recalculated an intentional empty-string result.
                     ref=f'{ws.title}!{c.coordinate}'
                     if c.data_type == 'f' and v is None:
                         warnings.append(f'{ref}: missing formula cache; recalculate and save in local Excel')
@@ -71,6 +73,7 @@ def parse_cost(book):
     required=('mat_full','va_base','ppc_low','ppc_base','ppc_high','unpriced_n','full_row_coverage')
     if any(not number(get(k)) for k in required): issues.append('Critical cost/coverage values unavailable. Recalculate and save in Excel.')
     if not issues:
+        if get('mat_full') < 0 or get('va_base') < 0: issues.append('Negative MAT/VA')
         if not interval(get('ppc_low'),get('ppc_base'),get('ppc_high')): issues.append('Invalid PPC interval')
         if abs(get('mat_full')+get('va_base')-get('ppc_base')) > .01: issues.append('MAT + VA differs from PPC')
         if not 0 <= get('full_row_coverage') <= 1: issues.append('Invalid row coverage')
@@ -154,6 +157,12 @@ def render(data,explode=None,vehicle=None):
         summary+='<p class="flag">Cost status: '+esc(cost['status'])+' · '+('Validated cached values' if cost['available'] else 'Critical numbers unavailable')+'</p>'
         summary+=''.join('<p class="flag">'+esc(w)+'</p>' for w in cost['issues'])
     summary+=''.join('<blockquote>'+esc(x['text'])+'<small>'+esc(', '.join(x['refs']))+'</small></blockquote>' for x in data['insights'])
+    for key in ('A','B','C'):
+        for row in data['tables'].get(key,{}).get('rows',[]):
+            v=values(row)
+            if len(v)>4 and re.match(r'^(?:M\d|MAT\d|C\d)',str(v[0])) and v[4]:
+                summary+='<details><summary>'+esc(key+' · source engineering insight')+'</summary><p>'+esc(v[4])+'</p><small>'+esc(row['cells'][4]['ref'])+'</small></details>'
+                break
     summary+='<details><summary>Cache validation and limits</summary><p>'+esc(data['cache_limit'])+'</p>'+''.join('<p>'+esc(w)+'</p>' for w in warnings)+'</details>'
     intro='<p>Product scope: '+esc(data['product'])+'. Only supplied workbooks and current local images are used. Vehicle configuration, unmeasured properties and omitted analysis remain unknown.</p>'
     if vehicle: intro+='<img alt="User supplied vehicle photograph" src="'+vehicle+'">'
@@ -169,6 +178,7 @@ def render(data,explode=None,vehicle=None):
         else: breakdown+='<p>Recalculate and save the workbook in local Excel to display validated cost metrics.</p>'
         breakdown+='<details><summary>BOM, evidence and intervals</summary>'+table(data['books']['should_cost']['sheets'].get('2-BOM',[]))+'</details>'
         breakdown+='<details><summary>Manufacturing process evidence</summary>'+table(data['books']['should_cost']['sheets'].get('3-ProcessCost',[]))+'</details>'
+        breakdown+='<details><summary>Method confidence, coverage and cost export</summary>'+table(data['books']['should_cost']['sheets'].get('4-Summary',[]))+'</details>'
     body=[summary,intro,exploded,breakdown]
     body.extend(table(data['tables'].get(k,{}).get('rows',[])) for k in ('C','A','B','D'))
     for i,(title,text) in enumerate(zip(SECTIONS,body),1): content.append(f'<section id="s{i}"><h2><b>{i:02}</b> {esc(title)}</h2>{text}</section>')

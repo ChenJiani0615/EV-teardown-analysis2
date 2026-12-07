@@ -26,4 +26,16 @@ class PricingTests(unittest.TestCase):
     def test_functional_copper_not_mass_price(self):
         self.assertIsNone(g.resolve_price(self.lf,{},None,g.load_catalog())['base'])
 
+    def test_real_catalog_priority_and_constraints(self):
+        template=g.load_catalog()['rows'][0]
+        row=dict(template,key='synthetic',prefix=['unknown electronic object'],sp_in=[],sp_out=[],
+                 use='Fill',basis_unit='CNY/piece',qty_basis='per piece',method='M4',low=100,high=100,
+                 req_attr='',subtier_of='',source='synthetic source',src_date='2026-12-07',typical=None,typical_src='',anchor='Benchmarked')
+        def catalog(r):return dict(rows=[r],by_key={r['key']:r},by_parent={})
+        result=g.resolve_price(self.lf,{},self.ev,catalog(row))
+        self.assertEqual((result['method'],result['base']),('M4',100))
+        for changes in [dict(use='Calibration'),dict(req_attr='voltage=800'),dict(sp_in=['ceramic']),dict(basis_unit='CNY/set'),dict(high=float('inf'))]:
+            result=g.resolve_price(self.lf,{},None,catalog(dict(row,**changes)))
+            self.assertIsNone(result['base'],changes)
+
 if __name__=='__main__': unittest.main()

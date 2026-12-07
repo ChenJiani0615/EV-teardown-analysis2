@@ -1,0 +1,2 @@
+id,title,now,alt,mech,mat_imp,va_imp,tool_imp,dedup,hg
+O-SYN-01,Candidate locator integration,SYN-VALVE separate locator,integrated locator,Preserve tested function; estimate only after changed geometry and pilot route inputs,MAT,VA,Tooling,LOCATOR,HG0

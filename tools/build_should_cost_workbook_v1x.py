@@ -20,9 +20,8 @@
 1. **MAT 与 VA 不重叠。** 外购件（M1/M3/M4/M5）取的是**交付价**，已含供应商加工，
    所以这些行不再生成工序行；自制件（M2）取的是**材料成本**，加工放到 `3-ProcessCost`
    的 PDC。同一笔钱只出现一次。
-2. **质量轴价按交付价处理。** 目录 `mass_axis_*` 是 `CNY/kg` 的成品交付价基准。
-   件名匹配不上时按材料族回退到它，得到的是完整单价，因此该行 `complete=True`、不再算 PDC。
-   若把它也当材料成本再加 PDC，会重复计价。
+2. **候选统一校验。** 禁止 token/by_key 或主材质量兜底绕过目录闸门。
+   取证输入与目录候选验证区间、单位、证据和适用边界后按 M1–M5 排序。
 3. **VA 混合口径。** `VA = PDC已知 + (MAT未建工艺部分 × k)`；MOH 是 VA 内部拆分。
    `k` 来自 L2 校准比例，只作用于没建工序的那部分 MAT，避免与 PDC 重叠。
 
@@ -222,7 +221,7 @@ SPLIT_PARAM = {"AL (kg)": "AL_PRICE", "CU (kg)": "CU_PRICE", "STEEL (kg)": "ST_P
 def _f(v) -> float | None:
     v = (v or "").strip() if isinstance(v, str) else ""
     try:
-        return float(v) if v else None
+        return float(v) if v and math.isfinite(float(v)) else None
     except ValueError:
         return None
 
@@ -270,6 +269,20 @@ def load_leaves(path: Path) -> list[dict]:
             raise ValueError("ambiguous duplicate CS Part: provide unique Record ID")
         by_id[lf["record_id"]] = lf
         by_part.setdefault(lf["part"], []).append(lf)
+    for lf in out:
+        current, seen = lf, set()
+        while current:
+            rid = current['record_id']
+            if rid in seen:
+                raise ValueError('cyclic BOM hierarchy')
+            seen.add(rid)
+            if current.get('parent_record'):
+                current = by_id.get(current['parent_record'])
+            else:
+                candidates = by_part.get(current.get('parent'), [])
+                if len(candidates) > 1:
+                    raise ValueError('ambiguous parent: provide Parent Record ID')
+                current = candidates[0] if candidates else None
     raw_quantities = {r["record_id"]: r["qty"] for r in out}
     def effective_qty(lf, seen):
         rid = lf["record_id"]
@@ -333,17 +346,7 @@ def load_attrs(path: Path | None) -> dict[str, dict]:
 
 
 def load_prices(path: Path | None) -> dict[str, dict]:
-    """读取证价表 → {CS Part: {low, high, basis, date, deliv, purch_qty, tooling,
-    price_class, price_type, price_status, base}}。
-
-    ★ P0-2（Reviewer 2026-12-07）：--prices 的可信度按**证据类型**判定，不能仅凭
-      Price Type 字符串冒充报价。可选列（sc-dcdc-prices.csv 已有）：
-      - Price Class / Price Type / Price Status：证据分级。**没有这三列的表**
-        （如 m1m5-demo-prices.csv）默认全部按真实报价（M1）处理——向后兼容。
-      - Price Base (CNY)：显式 Base。有明确推导的工程估价 Base（如合成 8/13/20）
-        必须原样保留，不得被 pick_base 的几何均值覆盖；pick_base 只用于
-        **仅有上下限**的目录代理。
-    """
+    """Load task-local evidence; evidence_candidate validates method and boundary."""
     if not path or not path.exists():
         return {}
     out = {}
@@ -363,7 +366,7 @@ def load_prices(path: Path | None) -> dict[str, dict]:
                 "unit": (r.get("Basis Unit") or "CNY/piece").strip(),
                 "purch_qty": (r.get("Purchase Qty") or "").strip(),
                 "tooling": (r.get("Tooling In Price") or "?").strip() or "?",
-                # P0-2 可选证据分级列（缺列 → 空串 = 未分级 = 默认真实报价）
+                # P0-2 可选证据分级列（缺列需核对明确报价证据）
                 "price_class": (r.get("Price Class") or "").strip(),
                 "price_type": (r.get("Price Type") or "").strip(),
                 "price_status": (r.get("Price Status") or "").strip(),
@@ -431,115 +434,6 @@ MASS_AXIS = (("metal", "mass_axis_metal"), ("aluminium", "mass_axis_metal"),
              ("rubber", "mass_axis_elastomer"), ("tpv", "mass_axis_elastomer"),
              ("epdm", "mass_axis_elastomer"), ("foam", "mass_axis_foam"),
              ("pur", "mass_axis_foam"))
-
-
-def mass_axis_key(group: str, species: str) -> str | None:
-    txt = f"{group} {species}".lower()
-    for k, key in MASS_AXIS:
-        if k in txt:
-            return key
-    return None
-
-
-# ★ 主材族 → 材料专属交付价目录 key（质量轴兜底用，看 species **首段**判定）。
-#   拆解清单的 species 是「主材在前、嵌件/紧固件/密封胶在后」的逗号串：
-#   "Copper Unknown,Steel Unknown" = 铜母线 + 钢紧固件，主材是铜；
-#   "Plastic PBT-GF30,Brass Unknown,Aluminium Unknown" = 塑料支架 + 黄铜/铝嵌件。
-#   故按首段**第一个 token**（纯等值查表，非子串）判定主材族，绝不做"整串首个关键字命中"。
-_PRIMARY_TOKEN_TO_KEY = {
-    # 金属（交付价档，非材料价：铜排 79-97 / 铝压铸 38-73 / 钢钣金 25-40）
-    "copper": "mass_axis_copper_busbar",
-    "brass": "mass_axis_copper_busbar",
-    "aluminium": "mass_axis_aluminium_diecast",
-    "aluminum": "mass_axis_aluminium_diecast",
-    "steel": "mass_axis_steel_sheetmetal",
-    "stainless": "mass_axis_steel_sheetmetal",
-    # ★ 未合金化 / 未分类金属必须显式落到 mass_axis_metal（该目录行本就是
-    #   "unclassified metal fallback"）。漏掉这两个 token 时它们会返回 None，
-    #   然后掉进「跨类别按件价包络」，被按全目录中位计价——Aito M8 前逆变器里
-    #   0.094 kg 的保险丝盖板因此被算成 32.86 元（应为 ~1.6 元），
-    #   0.318 kg 的镁冷板被算成 31.02 元（应为 ~10.4 元）。
-    "metal": "mass_axis_metal",
-    "magnesium": "mass_axis_metal",
-    "mg": "mass_axis_metal",
-    "zinc": "mass_axis_metal",
-    "titanium": "mass_axis_metal",
-    "alloy": "mass_axis_metal",
-    # 塑料
-    "plastic": "mass_axis_plastic",
-    "polymer": "mass_axis_plastic",
-    "pbt": "mass_axis_plastic",
-    "pps": "mass_axis_plastic",
-    "ppa": "mass_axis_plastic",
-    "pa66": "mass_axis_plastic",
-    "pa6": "mass_axis_plastic",
-    "pom": "mass_axis_plastic",
-    "para": "mass_axis_plastic",
-    # 弹性体
-    "elastomer": "mass_axis_elastomer",
-    "epdm": "mass_axis_elastomer",
-    "aem": "mass_axis_elastomer",
-    "tpv": "mass_axis_elastomer",
-    "rubber": "mass_axis_elastomer",
-    "silicone": "mass_axis_elastomer",
-    # 泡棉
-    "foam": "mass_axis_foam",
-    "pur": "mass_axis_foam",
-}
-
-
-def dominant_material_key(group: str, species: str) -> str | None:
-    """按 species **首段**判定主材族，返回材料专属交付价目录 key（质量轴兜底）。
-
-    只认首段第一个 token 作为结构材料词；首段是 EE 类别（EE Components / PCB /
-    Connector / Wire Harness …）、密封胶（Sealants / Adhesive）或胶粘剂等
-    **非单一可称重材料**词时返回 None —— 这些不能按材料 kg 兜底，只能留白。
-
-    "宁可粗，不可假"：主材族可判定就给交付价兜底，不因 group 标「混合材料」
-    或首段带 "Unknown" 修饰词而拒绝；逗号后的嵌件/紧固件/密封胶是附属，不参与判定。
-
-    仅当 species **完全为空**时，才回落到 group 大类判定（单材料族 group 如
-    "Metal" / "Plastic" / "Elastomer" 兜底到各自质量轴；"Mixed" / "EE" 不兜底）。
-    """
-    seg = (species or "").split(",")[0].strip()
-    if seg:
-        token = re.split(r"[-\s]+", seg.lower())[0]
-        if token in _NON_WEIGHABLE_TOKENS:
-            return None
-        return _PRIMARY_TOKEN_TO_KEY.get(token)
-    # species 为空 → 回落到 group 大类
-    g = (group or "").strip().lower()
-    if g.startswith("mixed") or "混合" in g or g.startswith("ee"):
-        return None
-    return mass_axis_key(group, species)
-
-
-# 首段 token 命中这些词 = 不是"单一可称重结构材料"，不能按材料 kg 兜底，
-# 只能留白（它们是 EE 类别 / 胶粘密封 / 磁件 / 贴纸 / 纸 / 陶瓷等）。
-_NON_WEIGHABLE_TOKENS = {
-    "ee", "pcb", "connector", "connectors", "capacitor", "capacitors",
-    "sensor", "sensors", "fuse", "fuses", "mosfet", "igbt", "diode",
-    "wire", "jumper", "harness", "sealants", "sealant", "adhesive",
-    "adhesives", "ferrite", "sticker", "paper", "ceramic", "spring",
-    "thermal", "inductor", "transformer", "breather", "ic",
-}
-
-
-def mass_axis_unpriced_reason(group: str, species: str) -> str:
-    """说明为何无法按材料 kg 兜底（供未定价行的 reasons 使用）。"""
-    seg = (species or "").split(",")[0].strip()
-    if not seg:
-        g = (group or "").strip().lower()
-        if g.startswith("mixed") or "混合" in g:
-            return "species 为空且材料族为「混合材料」，无法判定单一主材族"
-        if g.startswith("ee"):
-            return f"材料族为「{group}」（EE 类别），不能按材料 kg 兜底"
-        return f"species 为空且材料族「{group}」无对应质量轴档，无法按材料 kg 兜底"
-    token = re.split(r"[-\s]+", seg.lower())[0]
-    if token in _NON_WEIGHABLE_TOKENS:
-        return (f"species 首段「{seg}」是 EE 类别/胶粘密封/磁件等"
-                "非单一可称重材料，不能按材料 kg 兜底")
-    return f"species 首段「{seg}」无对应材料族交付价档，无法按材料 kg 兜底"
 
 
 # 无分层时按材料族取单价参数。★ 必须先按族判，再回落到通用塑料价；
@@ -625,19 +519,6 @@ def material_cost(splits: dict, net_wt: float, group: str = "",
     return None, "无材料分层且无净重"
 
 
-def _name_candidates(head: str, catalog: dict) -> list[str]:
-    """列出该件名在目录里**前缀命中**的父档 key（用于解释为什么没定上价）。"""
-    out = []
-    for row in catalog["rows"]:
-        if row["use"] == "Calibration" or not row["prefix"]:
-            continue
-        if row.get("subtier_of"):
-            continue
-        if any(head.startswith(p) for p in row["prefix"]):
-            out.append(row["key"])
-    return out
-
-
 def process_total(routes):
     """Per-finished-unit serial yield: earlier operations bear downstream scrap."""
     total = 0.0
@@ -679,7 +560,7 @@ def evidence_candidate(ev, at):
     fit_pass = str(fit.get("fit_check", "")).lower() == "pass" and all(fit.get(k) for k in ("fit_function","fit_spec","fit_volume","fit_year","fit_scope","fit_evidence"))
     quote = ptype in ("quotation", "quote", "supplier quote", "采购报价", "报价", "invoice", "contract")
     # Legacy input requires identifiable quotation evidence, never an implicit M1.
-    legacy_quote = not ptype and any(t in ev["basis"].lower() for t in ("supplier quote", "quotation", "发票", "合同", "供应商报价"))
+    legacy_quote = not ptype and any(t in ev["basis"].lower() for t in ("supplier quote", "quotation", "发票", "合同", "供应商报价", "供应商邮件报价"))
     if (quote or legacy_quote) and ev.get("purch_qty") and status not in ("estimated", "assumed", "draft"):
         method = "M1"
     elif ptype in ("comparable market price", "comparable market") and fit_pass:
@@ -702,7 +583,8 @@ def resolve_price(lf, at, ev, catalog):
     default = _resolve_default(lf, at, catalog)
     if valid_interval(default.get("low"), default.get("base"), default.get("high")):
         if default["method"] in ("M2", "M3", "M4"):
-            return default
+            rank = {"M1":0,"M2":1,"M3":2,"M4":3,"M5":4}
+            return supplied if supplied and rank[supplied["method"]] < rank[default["method"]] else default
         if supplied:
             return supplied
         return default
@@ -806,7 +688,7 @@ def _resolve_default(lf, at, catalog):
 
     # No by_key lookup or token-family proxy may bypass catalog constraints.
     # Missing delivery price is an Agent pricing task, never raw-material price for EE.
-    reason = "无有效同族规格/交付边界候选；补功能、规格、单位、年份及有推导的工程估价"
+    reason = "无有效同族规格/交付边界候选；补什么：功能、规格、单位、年份及有推导的工程估价"
     return dict(method="未定价", low=None, base=None, high=None, complete=False,
                 basis="[Unknown] " + reason, ev="", date="", deliv="", purch_qty="",
                 tooling="?", tier="", fit="Unknown（无有效同族候选）", reason=reason)
@@ -996,15 +878,20 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         func, cat = function_category(lf["name"], lf["species"], prefix)
         gp = resolve_price(lf, at, input_record(prices, lf), catalog)
         priced = valid_interval(gp["low"], gp["base"], gp["high"]) and math.isfinite(lf["qty"]) and lf["qty"] > 0
-        parent_present = bool(lf.get("parent") and lf["parent"] in present_ids
-                              and lf["parent"] != lf["part"])
+        candidates = [x for x in leaves if x["part"] == lf.get("parent") and x["record_id"] != lf["record_id"]]
+        if lf.get("parent_record"):
+            parent_present = any(x["record_id"] == lf["parent_record"] for x in leaves)
+        else:
+            if len(candidates)>1:
+                raise ValueError("ambiguous parent: provide Parent Record ID")
+            parent_present = bool(candidates)
         counted = priced and not parent_present
         route_text, steps = route_for(lf["name"], lf["species"])
         strength = route_strength(route_text)
         # 只有「材料成本」行（M2）才需要工序；交付价行不再生成工序
         need_pdc = bool(counted and not gp["complete"] and strength == "Normal")
         values = [
-            lf.get("source_path") or lf.get("record_id") or hierarchy_path(lf), lf["part"], lf["name"], "参考件" if parent_present else "汇总件", func, cat,
+            lf.get("source_path") or (lf["record_id"] if lf["record_id"] != lf["part"] else hierarchy_path(lf)), lf["part"], lf["name"], "参考件" if parent_present else "汇总件", func, cat,
             "Make" if gp["method"] == "M2" else "Buy",
             "MAT-自制并入" if gp["method"] == "M2" else "MAT-零部件",
             lf["qty"], round(lf["net_weight"], 4) if lf["net_weight"] else None,
@@ -1016,7 +903,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
             gp["base"], gp["low"], gp["high"], gp["method"] or "未定价",
             gp["basis"], gp["ev"], gp["fit"], gp["date"],
             gp["purch_qty"], gp["deliv"], gp["tooling"],
-            "Y" if counted else "N",
+            f'=IF(AND({B["rowtype"]}{r}="汇总件",{B["valid"]}{r}),"Y","N")',
             f'=IF(${B["counted"]}{r}="Y",${B["price"]}{r}*${B["qty"]}{r},"")',
             # ★ P0-4 三口径：参考件（父件已计入）缺价**不阻断 PPC 完整性**，
             #   但仍须规划参考价 → 单独点名，不与汇总件缺价混同。
@@ -1123,7 +1010,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     MTH_B = f"'2-BOM'!${B['method']}$5:${B['method']}${bom_last}"
     FUNC_B = f"'2-BOM'!${B['func']}$5:${B['func']}${bom_last}"
     CAT_B = f"'2-BOM'!${B['cat']}$5:${B['cat']}${bom_last}"
-    KG_B = f"'2-BOM'!${B['physical_mass']}$5:${B['netwt']}${bom_last}"
+    KG_B = f"'2-BOM'!${B['physical_mass']}$5:${B['physical_mass']}${bom_last}"
     VALID_B = f"'2-BOM'!${B['valid']}$5:${B['valid']}${bom_last}"
     MASS_STATUS_B = f"'2-BOM'!${B['mass_status']}$5:${B['mass_status']}${phys_last}"
     FIT_B = f"'2-BOM'!${B['fit']}$5:${B['fit']}${bom_last}"
@@ -1473,7 +1360,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     ws4[f"B{r_ppc_cal}"] = (
         f'=IF(AND(B{r_unp}=0,{va_valid}),"完整 PPC（PPC = MAT + VA）",'
         f'"不完整 PPC（PPC = MAT + VA，缺价 "&B{r_unp}&" 件未计入，'
-        f'按质量覆盖 "&TEXT(B{r_cover},"0.0%")&"）")')
+        f'按质量覆盖 "&IF(ISNUMBER(B{r_cover}),TEXT(B{r_cover},"0.0%"),"未知")&"）")')
     ws4[f"B{r_ppc_cal}"].font = BOLD_FONT
 
     # 方法占比：5 行分行披露（M1+M2 / M3 / M4 / M5 / 预留），不允许合并
@@ -1693,7 +1580,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         f'="清单 "&COUNTIF({rt_rng},"汇总件")&" 个应计入件,已出价 "'
         f'&COUNTIFS({rt_rng},"汇总件",{VALID_B},TRUE)&",待补 "'
         f'&COUNTIFS({rt_rng},"汇总件",{VALID_B},FALSE)'
-        f'&IF(B{r_unp}=0,";","(按质量覆盖 "&TEXT(B{r_cover},"0.0%")&");")'
+        f'&IF(B{r_unp}=0,";","(按质量覆盖 "&IF(ISNUMBER(B{r_cover}),TEXT(B{r_cover},"0.0%"),"未知")&");")'
         f'&IF({complete_check},"完整 PPC ","不完整 PPC ")&" "'
         f'&TEXT(B{r_ppc},"#,##0")&" 元/台(区间 "&TEXT(B{r_plo},"#,##0")'
         f'&"–"&TEXT(B{r_phi},"#,##0")&"),其中 M5 与预留占 "&TEXT({nonanch},"0.0%")&"。"'

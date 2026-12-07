@@ -49,6 +49,8 @@ def load_overrides(path: Path) -> dict[str, dict[str, str]]:
         for row in csv.DictReader(f):
             part = (row.get("CS Part") or "").strip()
             if part:
+                if part in out:
+                    raise ValueError('ambiguous duplicate override: ' + part)
                 out[part] = {k: (v or "").strip() for k, v in row.items() if k}
     return out
 

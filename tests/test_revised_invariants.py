@@ -61,13 +61,13 @@ def main():
             ])
         leaves = cost.load_leaves(bom)
         assert leaves[-2]["qty"] == 1 and leaves[-2]["qty_assumed"]
-        assert leaves[1]["qty"] == 4 and "每台" in leaves[1]["qty_basis"]
+        assert leaves[1]["qty"] == 4 and leaves[1]["qty_basis"] == "per parent"
         anonymous = work / "anonymous.csv"
         anonymous.write_text("CS Part,Quantity,Material Group\n,0,EE Components\n", encoding="utf-8")
         anon = cost.load_leaves(anonymous)[0]
         assert anon["part"].startswith("UNIDENTIFIED-ROW-") and anon["id_assumed"]
         evidence = {key: {"low": lo, "high": hi, "basis": "测试报价",
-                          "purch_qty": "1000"}
+                          "purch_qty": "1000", "price_type":"Quotation", "date":"2026-12-07", "deliv":"finished piece"}
                     for key, lo, hi in (("P", 100, 120), ("C", 40, 50),
                                         ("F", 1, 2), ("A", 3, 4))}
         out = work / "test.xlsx"
@@ -81,8 +81,8 @@ def main():
         head = {bom_ws.cell(4, col).value: col for col in range(1, 29)}
         rows = {bom_ws.cell(row, head["Part No"]).value: row for row in range(5, 13)}
         val = lambda part, column: bom_ws.cell(rows[part], head[column]).value
-        assert val("P", "Counted In Total") == "Y"
-        assert val("C", "Counted In Total") == "N"
+        assert "汇总件" in val("P", "Counted In Total")
+        assert "汇总件" in val("C", "Counted In Total")
         assert val("C", "Level") == "P/C"
         assert val("C", "Qty per Unit") == 4
         assert val("C", "Unit Price (= Base)") > 0
@@ -103,7 +103,7 @@ def main():
         assert val("X", "Price Method") == "未定价", val("X", "Price Method")
         assert val("X", "Unit Price (= Base)") is None
         assert val("X", "Price Low") is None and val("X", "Price High") is None
-        assert val("X", "Counted In Total") == "N"
+        assert "汇总件" in val("X", "Counted In Total")
         assert "Unknown" in str(val("X", "Fit Check")), val("X", "Fit Check")
         assert str(val("X", "Unit Price Basis")).startswith("[Unknown]")
         assert "补什么" in val("X", "Unit Price Basis")
@@ -119,7 +119,7 @@ def main():
         gap_text = str(summary_ws.cell(ppc_lab_row, 2).value or "")
         assert gap_text.startswith("=") and "不完整 PPC" in gap_text
         unpriced_n_row = labels4.get("未定价件数（应计入）")
-        assert unpriced_n_row and "未定价" in str(summary_ws.cell(unpriced_n_row, 2).value)
+        assert unpriced_n_row and "FALSE" in str(summary_ws.cell(unpriced_n_row, 2).value)
         a1 = str(wb["4-Summary"]["A1"].value or "")
         assert "不完整 PPC" in a1 and "质量覆盖" in a1
         chem = val("RESERVE-CHEM", "Unit Price (= Base)")

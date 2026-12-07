@@ -100,7 +100,7 @@ Python 联网与模型 API 均不需要；估价是 Agent 在会话内完成的�
 
 `PPC = MAT + VA` 是成本估算口径，不是 OEM 报价。`VA = 已建工序成本 + 未建工序部分 MAT × k`；`k` 已含 MOH，MOH 只能作为 VA 内部拆分，不能再加一次。工装、设备折旧、采购件交付价各只计一次。Low/Base/High 分别传播到总成；记录数量、年产量、良率、材料单价、目录匹配对结果的敏感性。口径见 [workbook-spec.md](./references/workbook-spec.md)、[process-cost-models.md](./references/process-cost-models.md)、[calibration-benchmark.md](./references/calibration-benchmark.md)。
 
-拿不到报价、工装费或供应商费率时**不能停摆**：v1x 只有一条补位链——先用目录匹配档（M3/M4）补，匹配不上退到材料族质量轴与**同族**按件代理（M5），每一级都写 `Unit Price Basis`、`Fit Check` 与暂估标签，并把宽区间件排进待取证清单。**允许区间宽、允许低可信，不允许借别的类别填数；确实无同族依据的件标 `未定价` 并进入成本覆盖缺口披露，而不是硬造一个正价格。** 不允许改用"总成目标价反推 / 外购件合计杠杆 / 只用相对结构"之类不给逐件单价的路径替代。点值本身不违规，**不带标签的点值**（把均价写成单价、冒充报价、无来源无日期）才违规。外协工序按 [workbook-spec.md](./references/workbook-spec.md) 的外协计价规则走，不得用"费率 0 + 塞耗材列"绕过。
+拿不到报价时执行七步补价闭环，工程方法以 process-cost-models.md 为权威。极端缺乏依据时只交阶段性 partial，不以总成反推或无关类别数字填满。外协单独标 Site 与计价基数；供应商交付价的加工不得重复进本厂 VA。
 
 计算类硬约束：当前工序累计按串联报废传播上游成本，终工序成本乘每总成数量；Low/High 的 k 使用各自 MAT 基数。工序区间系数须有明确场景依据，未提供则如实披露未建模不确定性。费率含项、外协、净耗/损耗及尚未接入的工装/模穴参数见 [process-cost-models.md](./references/process-cost-models.md)。不改 PPC 定义，利润、税费和 SG&A 不默认纳入。
 

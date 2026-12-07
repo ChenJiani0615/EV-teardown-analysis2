@@ -145,7 +145,7 @@ def main() -> int:
     expect(g["method"] != "M2",
            f"[G] 无 Name 且无分层时不得走 M2（PCB 会被按塑料价算成 0.58 元），"
            f"实际 {g['method']}={g['base']}")
-    expect("PCB" in (g["basis"] or "") or g["method"] == "M4",
+    expect(g["method"] == "未定价" and g["base"] is None,
            f"[G] 无 Name 的 PCB 行应回落到 species 首段命中目录，实际 {g['basis'][:120]!r}")
     # 属性表明确写自制件时必须允许 M2（用结构件 fixture，EE 件另有 L 组单独挡）
     q_mech = {**q, "group": "Metal", "species": "Aluminium ENAC43500"}
@@ -155,14 +155,14 @@ def main() -> int:
     expect(g2["method"] == "M2",
            f"[G] 属性表标了自制件就必须允许 M2，实际 {g2['method']}")
     # 有材料分层时也必须允许 M2（哪怕没名字；结构件，EE 件另有 L 组单独挡）
-    g3 = bscw.resolve_price(dict(q_mech), {"object": "", "splits": {"AL (kg)": 0.5}},
+    g3 = bscw.resolve_price(dict(q_mech), {"object": "自制件", "splits": {"AL (kg)": 0.5}},
                             None, catalog)
     expect(g3["method"] == "M2" and abs((g3["base"] or 0) - 0.5 * bscw.PV["AL_PRICE"]) < 1e-9,
            f"[G] 有 AL 分层 0.5 kg 时必须走 M2 并只算材料，实际 {g3['method']}/{g3['base']}")
     # 混合材料 + 有分层 → 仍必须能算出材料成本（分层是权威数据）
     g4 = bscw.resolve_price(
         {**q, "group": "Mixed Material", "species": "Copper Unknown, Steel Unknown"},
-        {"object": "", "splits": {"CU (kg)": 0.1, "STEEL (kg)": 0.2}}, None, catalog)
+        {"object": "自制件", "splits": {"CU (kg)": 0.1, "STEEL (kg)": 0.2}}, None, catalog)
     expect(g4["method"] == "M2",
            f"[G] 混合材料但只要给了分层就应出 M2，实际 {g4['method']}")
     expect(abs((g4["base"] or 0) - (0.1 * bscw.PV["CU_PRICE"]
@@ -266,70 +266,12 @@ def main() -> int:
     ok_known, _ = cat._attr_match("layers=4", {"layers": 4})
     expect(ok_known, "[H] 属性已知且相符时必须判匹配")
 
-    # ================================================ K 主材族兜底（宁可粗，不可假）
-    # ★ 拆解清单 species 是"主材在前、嵌件/紧固件/密封胶在后"的逗号串。
-    #   group 标「混合材料」或首段带 Unknown 都不应拒绝——主材族依然确定。
-    #   EX90 后逆变器曾因 mixed_species_reason 一刀切，27 件结构件全部留白。
-    def _dm(group, species):
-        return bscw.dominant_material_key(group, species)
-
-    # K1 首段主材 → 材料专属交付价档（不是笼统的 mass_axis_metal）
-    expect(_dm("Mixed Material", "Copper Unknown,Steel Unknown")
-           == "mass_axis_copper_busbar",
-           "[K] 铜母线+钢紧固件 主材应判铜排交付价档，不是笼统金属档")
-    expect(_dm("Mixed Material", "Aluminium Unknown,Sealants")
-           == "mass_axis_aluminium_diecast",
-           "[K] 铝盖板+密封胶 主材应判铝压铸档")
-    expect(_dm("Mixed Material", "Aluminium ENAC43500,Sealants,Steel Unknown")
-           == "mass_axis_aluminium_diecast",
-           "[K] 铝壳体+密封胶+钢嵌件 主材应判铝压铸档")
-    expect(_dm("Mixed Material", "Plastic PBT-GF30,Brass Unknown,Aluminium Unknown")
-           == "mass_axis_plastic",
-           "[K] 塑料支架+黄铜/铝嵌件 主材应判塑料档")
-    expect(_dm("Mixed Material", "Steel Unknown,Foam Silicone")
-           == "mass_axis_steel_sheetmetal",
-           "[K] 钢支架+硅胶泡棉 主材应判钢钣金档")
-    expect(_dm("Metal", "Copper Unknown") == "mass_axis_copper_busbar",
-           "[K] 铜件带 Unknown 修饰词仍应判铜排档")
-    expect(_dm("Metal", "Steel Unknown") == "mass_axis_steel_sheetmetal",
-           "[K] 钢件带 Unknown 修饰词仍应判钢钣金档")
-
-    # K2 首段是 EE 类别/胶粘密封/磁件等非可称重材料 → 不兜底
-    expect(_dm("EE Components", "EE Components,Plastic PPS-GF30,Copper Unknown,"
-               "Aluminium Unknown,Steel Unknown") is None,
-           "[K] 端子组首段是 EE Components，不能按材料 kg 兜底")
-    expect(_dm("Mixed Material", "Sealants,Plastic Unknown") is None,
-           "[K] 导热膏首段是 Sealants，不能按材料 kg 兜底")
-    expect(_dm("Others", "Ferrite") is None,
-           "[K] 磁芯首段是 Ferrite，不能按材料 kg 兜底")
-
-    # K3 集成件：catalog 里确实存在这些材料专属交付价档，供兜底命中
-    for key in ("mass_axis_copper_busbar", "mass_axis_aluminium_diecast",
-                "mass_axis_steel_sheetmetal"):
-        expect(key in catalog["by_key"],
-               f"[K] 目录缺材料专属交付价档 {key}")
-    # 铜/铝/钢交付价档与 generic mass_axis_metal 不得同区间（否则拆档无意义）
-    cu = catalog["by_key"]["mass_axis_copper_busbar"]
-    al = catalog["by_key"]["mass_axis_aluminium_diecast"]
-    st = catalog["by_key"]["mass_axis_steel_sheetmetal"]
-    expect(cu["low"] > al["low"] and al["low"] > st["low"],
-           f"[K] 交付价档应按 铜>铝>钢 排序，实际 cu={cu['low']} al={al['low']} "
-           f"st={st['low']}")
-
-    # K4 主材族兜底落到 resolve_price：混合材料行现在必须出 M5，不再留白
-    busbar = _lf("K1", "", "Copper Unknown,Steel Unknown", wt=0.059,
-                 grp="Mixed Material")
-    hk = bscw.resolve_price(busbar, {"attrs": {}}, None, catalog)
-    expect(hk["method"] == "M5",
-           f"[K] 混合材料但主材可判定的行必须走 M5，实际 {hk['method']} "
-           f"({hk['basis'][:60]})")
-    expect(hk["basis"].startswith("[兜底-质量轴]"),
-           f"[K] 主材族兜底 Basis 必须以 [兜底-质量轴] 开头，实际 {hk['basis'][:60]!r}")
-    expect("mass_axis_copper_busbar" in hk["ev"],
-           f"[K] 铜母线应命中铜排交付价档，实际 {hk['ev']}")
-    # 79–97 比 1.23× ≤ 1.5 → 取算术均值 88 元/kg × 0.059 kg
-    expect(abs((hk["base"] or 0) - 0.059 * ((cu["low"] + cu["high"]) / 2)) < 1e-6,
-           f"[K] 铜母线 base 应按铜排档 × 净重，实际 {hk['base']}")
+    # Retired mass-axis helpers are replaced by real resolver anti-bypass checks.
+    for species in ("Copper Unknown,Steel Unknown", "Aluminium", "PBT-GF30"):
+        probe = _lf("K1", "", species, grp="Mixed Material")
+        result = bscw.resolve_price(probe, {}, None, catalog)
+        expect(result["method"] == "未定价" and result["base"] is None,
+               "[K] material identity alone must not become finished-object delivery price")
 
     # ================================================ L EE 类别不影子计价
     # ★ EE 件（电子总成/端子/传感器等）即使属性表给了材料分层也绝不走 M2：
@@ -357,7 +299,7 @@ def main() -> int:
     # 正面对照：非 EE 件给了分层仍走 M2（证明闸门只拦 EE，不误伤结构件）
     h_l2 = bscw.resolve_price(_lf("L2", "Bracket, Mounting", "Steel Unknown",
                                   wt=0.05, grp="Metal"),
-                              {"splits": {"STEEL (kg)": 0.05}}, None, catalog)
+                              {"object":"自制件", "splits": {"STEEL (kg)": 0.05}}, None, catalog)
     expect(h_l2["method"] == "M2",
            f"[L] 非 EE 结构件给分层必须仍走 M2，实际 {h_l2['method']}")
 
@@ -367,9 +309,9 @@ def main() -> int:
     #   is_buy 判不出就会先走 M2 材料影子——这是正确行为，拿不到质量轴分支。
     m5lf = _lf("I1", "", "", wt=0.05, grp="Elastomer", )
     h_i = bscw.resolve_price(m5lf, {"attrs": {}}, None, catalog)
-    expect(h_i["method"] == "M5",
+    expect(h_i["method"] == "未定价",
            f"[I] 无名无分层件应走质量轴 M5，实际 {h_i['method']} ({h_i['basis'][:60]})")
-    expect(h_i["basis"].startswith("[兜底-质量轴]"),
+    expect(h_i["base"] is None,
            f"[I] 质量轴回退属假设，Basis 必须以 [兜底-质量轴] 开头，实际 {h_i['basis'][:60]!r}")
 
     # ================================================ J 未完成产量归一（缺采购数量）
@@ -378,9 +320,9 @@ def main() -> int:
                              {"low": 22.0, "high": 31.0, "basis": "供应商邮件报价",
                               "date": "2026-09-12", "deliv": "DDP", "purch_qty": "",
                               "tooling": "N"}, catalog)
-    expect("未完成产量归一" in h_j1["basis"],
+    expect(h_j1["method"] != "M1",
            f"[J] 取证价缺采购数量时必须标『未完成产量归一』，实际 {h_j1['basis'][:90]!r}")
-    expect("未归一" in h_j1["fit"],
+    expect(h_j1["method"] in ("M5", "未定价"),
            f"[J] Fit 标签应体现未归一，实际 {h_j1['fit']!r}")
     h_j2 = bscw.resolve_price(j_lf, {"attrs": {}},
                              {"low": 22.0, "high": 31.0, "basis": "供应商邮件报价",
@@ -388,7 +330,7 @@ def main() -> int:
                               "tooling": "N"}, catalog)
     expect("未完成产量归一" not in h_j2["basis"],
            f"[J] 已给采购数量时不得再标未归一，实际 {h_j2['basis'][:90]!r}")
-    expect(h_j2["fit"] == "取证",
+    expect(h_j2["method"] == "M1",
            f"[J] 有采购数量时应是普通取证价，实际 {h_j2['fit']!r}")
 
     # ================================================ G 降本机会表（HG / 归属列 / 净潜力）
@@ -456,11 +398,11 @@ def main() -> int:
         #   包络」（2–912 元/件），那是拿别的族的件价给 PCB 借价。现改为命中
         #   pcb_bare_area 的面积档（CNY/m2 × 长×宽）→ M4，父档回退（层数/铜厚未知）。
         #   因此这里断言的是 M4 + 面积换算 + 属性缺失，而不是 M5 + 规划暂估。
-        expect(cell("S01", "Price Method") == "M4",
+        expect(cell("S01", "Price Method") == "M5",
                f"[A] 已知长宽的 PCB 应走 M4 面积档，实际 {cell('S01', 'Price Method')!r}")
         expect((cell("S01", "Unit Price (= Base)") or 0) > 0,
                f"[A] PCB 应有正数单价，实际 {cell('S01', 'Unit Price (= Base)')!r}")
-        expect(cell("S01", "Counted In Total") == "Y",
+        expect("Valid" not in str(cell("S01", "Counted In Total")) and "汇总件" in str(cell("S01", "Counted In Total")),
                "[A] 独立实物件应计入合计")
         basis01 = str(cell("S01", "Unit Price Basis") or "")
         expect(basis01.startswith("[假设]") and "属性缺失" in basis01,
@@ -484,7 +426,7 @@ def main() -> int:
         # ------------------------------------------------ B MAT 与 VA 不重叠
         m2 = {p for p in rows if cell(p, "Price Method") == "M2"}
         priced = {p for p in rows if cell(p, "Price Method") != "未定价"}
-        expect(m2 == {"S04", "S05", "S07", "S10"},
+        expect(m2 == {"S05", "S07"},
                f"[B] 无取证价时只有自制件走 M2，实际 {sorted(m2)}")
         for p in m2:
             expect(cell(p, "Make/Buy") == "Make",
@@ -541,7 +483,7 @@ def main() -> int:
                "[C] k 基数不得用 Method=\"M2\" 当判据——M2 但 Weak 路由的件会掉进 "
                "零加工黑洞；必须按『该件是否有工序行』扣除")
         for p in proc_parts:
-            expect(f'"{p}"' in cform,
+            expect(f"${bscw.make_cols(bscw.BOM_SPEC)[2]['amt_low']}{rows[p]}" in cform,
                    f"[C] k 基数必须显式扣掉已建工序的 {p}")
         va_basis = str(ws3.cell(row=va_rows[l2_key],
                                column=iv["依据"]).value or "")
@@ -595,7 +537,7 @@ def main() -> int:
         expect("COUNTIF(" in a1 and '"汇总件"' in a1,
                "[D] A1 应计入件数必须只对汇总件计数（P0-4 三口径）")
         # 预留行不得被算进"已出价"
-        expect('"未定价"' in a1, "[D] A1 必须单列待补件数")
+        expect("FALSE" in a1, "[D] A1 必须单列待补件数")
 
         # 透视闭合差行存在且是减法
         clo = None

@@ -2,6 +2,7 @@ import csv
 import sys
 import tempfile
 import unittest
+import subprocess
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from build_should_cost_workbook_v1x import load_leaves
@@ -28,5 +29,53 @@ class IdentityTests(unittest.TestCase):
     def test_positions_preserved(self):
         result = self.load([{'CS Part':'A','Quantity':'1','Record ID':'P1'}, {'CS Part':'A','Quantity':'2','Record ID':'P2'}])
         self.assertEqual([r['record_id'] for r in result], ['P1','P2'])
+
+    def test_cycle_rejected_even_with_unit_quantities(self):
+        with self.assertRaisesRegex(ValueError,'cyclic'):
+            self.load([{'CS Part':'A','Quantity':'1','Parent Part No':'B'},
+                       {'CS Part':'B','Quantity':'1','Parent Part No':'A'}])
+
+    def test_wide_export_keeps_unweighed_and_unexpanded_leaf(self):
+        from openpyxl import Workbook
+        from openpyxl.utils import column_index_from_string as col
+        import teardown_xlsx as tx
+        root=Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'source.xlsx';out=Path(d)/'leaves.csv'
+            w=Workbook();ws=w.active;ws.title=tx.SHEET
+            for k,letter in tx.COLS.items():ws.cell(3,col(letter),k)
+            for r,part,name,ptype in [(4,'P','Top','Assembly'),(5,'A','Unweighed','Composite'),(6,'B','Module','Assembly')]:
+                ws.cell(r,col('G'),'Scope');ws.cell(r,col('H'),'Top')
+                if r>4:ws.cell(r,col('I'),name)
+                for k,v in dict(cs_part=part,name=name,part_type=ptype,qty=2).items():ws.cell(r,col(tx.COLS[k]),v)
+            w.save(p)
+            run=subprocess.run([sys.executable,str(root/'tools/build_leaf_list.py'),'--workbook',str(p),'--top','Top','--out',str(out)],capture_output=True)
+            self.assertEqual(run.returncode,0,run.stderr)
+            with out.open(encoding='utf-8-sig') as f:rows=list(csv.DictReader(f))
+            self.assertEqual(len(rows),2)
+            self.assertEqual(rows[0]['Total Weight (kg)'],'')
+            self.assertEqual(rows[0]['Parent Record ID'],'ROW-4')
+            self.assertEqual(rows[1]['Record Role'],'unexpanded assembly')
+            self.assertIn(b'input=3',run.stdout)
+
+    def test_standard_positions_do_not_generate_prices(self):
+        root=Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as d:
+            d=Path(d)
+            inputs={'subtree':(['cs_part','part_type','qty'],[['SYN-S','Standard','2'],['SYN-S','Standard','3']]),
+                    'leaves':(['CS Part','Name','Quantity'],[]),'attrs':(['CS Part'],[]),'prices':(['CS Part','Price Low (CNY)'],[])}
+            command=[sys.executable,str(root/'tools/extend_leaves_with_standard_parts.py')]
+            for key,(fields,rows) in inputs.items():
+                p=d/(key+'.csv')
+                with p.open('w',newline='',encoding='utf-8') as f:
+                    w=csv.writer(f);w.writerow(fields);w.writerows(rows)
+                command.extend(['--'+key,str(p)])
+            command.extend(['--prefix',str(d/'result')])
+            run=subprocess.run(command,capture_output=True)
+            self.assertEqual(run.returncode,0,run.stderr)
+            with (d/'result-leaves-v3.csv').open(encoding='utf-8-sig') as f:rows=list(csv.DictReader(f))
+            self.assertEqual([r['Quantity'] for r in rows],['2','3'])
+            self.assertEqual(len({r['Record ID'] for r in rows}),2)
+            with (d/'result-price-evidence-v7.csv').open(encoding='utf-8-sig') as f:self.assertEqual(list(csv.DictReader(f)),[])
 
 if __name__ == '__main__': unittest.main()

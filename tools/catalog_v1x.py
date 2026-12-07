@@ -240,7 +240,9 @@ def match_price(head: str, species: str, attrs: dict, ctx: dict,
             if not ok:
                 continue
             parent = catalog["by_key"].get(row["subtier_of"])
-            if parent is not None and parent["prefix"]:
+            if parent is None or parent["use"].lower() != "fill":
+                continue
+            if parent["prefix"]:
                 if not any(head_l.startswith(p) for p in parent["prefix"]):
                     continue
             low, high, cnv = _convert(row, ctx)
@@ -270,6 +272,8 @@ def match_price(head: str, species: str, attrs: dict, ctx: dict,
     tier, row, low, high, cnv, why = hits[0]
 
     method = row["method"]
+    if method in ("M3", "M4") and not (row["source"] and row["src_date"]):
+        method = "M5"
     # Typical 只有带 Typical Source 才可用，且必须是能直接当单价的口径
     basis = f"目录 {row['key']}"
     tag = ""

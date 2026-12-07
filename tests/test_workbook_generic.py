@@ -255,7 +255,7 @@ def main() -> int:
     hdr, rows = rows_of(inv_only, "2-BOM")
     make = [r for r in rows if str(r.get("Make/Buy") or "") == "Make"]
     expect(len(rows) > 0, "无 attrs 时 2-BOM 为空 —— 降级链没有生效")
-    expect(len(make) > 0, "无 attrs 时 Make 行数为 0 —— attrs 依赖没被解除")
+    expect(len(make) == 0, "缺明确 Make 输入时不得仅凭件名推定自制")
     expect(len(make) < len(rows),
            f"无 attrs 时全部 {len(rows)} 行都判成自制 —— 外购件/标准件门控失效")
     prefixes = {str(r.get("Function") or "") for r in rows}
