@@ -638,6 +638,21 @@ def _name_candidates(head: str, catalog: dict) -> list[str]:
     return out
 
 
+def process_total(routes):
+    """Per-finished-unit serial yield: earlier operations bear downstream scrap."""
+    total = 0.0
+    for costs, yields, qty in routes:
+        if len(costs) != len(yields) or not math.isfinite(qty) or qty <= 0:
+            raise ValueError("invalid process quantity/route")
+        cumulative = 0.0
+        for cost, yld in zip(costs, yields):
+            if not math.isfinite(cost) or cost < 0 or not math.isfinite(yld) or not 0 < yld <= 1:
+                raise ValueError("invalid process cost/yield")
+            cumulative = (cumulative + cost) / yld
+        total += qty * cumulative
+    return total
+
+
 def valid_interval(low, base, high):
     return all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0 for v in (low, base, high)) and low <= base <= high
 
@@ -1047,6 +1062,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
                        else None),
                       "qty_assumed": bool(lf.get("qty_assumed") or lf.get("qty_context_assumed")),
                       "id_assumed": bool(lf.get("id_assumed")),
+                      "process_attrs": at.get("attrs", {}),
                       # ★ P0-4 三口径分离（不得合并成一个布尔）：
                       #   should_count = 应计入（业务选定的采购/成本边界，父口径下子件为 False）
                       #   priced       = 有有效价格（L/B/H 齐全）
@@ -1182,11 +1198,20 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     write_header(ws3, 4, proc_labels, proc_widths)
 
     pr, pdc_rows, routed_parts = 5, [], []
+    terminal_costs = {k: [] for k in ("low", "base", "high")}
     for p in parts:
         if not p["steps"]:
             continue
         routed_parts.append(p["part"])
         n = len(p["steps"])
+        pa = p["process_attrs"]
+        factors = {"low": float(pa.get("process_cost_low_factor", 1)), "base": 1.0,
+                   "high": float(pa.get("process_cost_high_factor", 1))}
+        if not valid_interval(factors["low"], 1, factors["high"]):
+            raise ValueError("invalid process scenario factors")
+        if (factors["low"] != 1 or factors["high"] != 1) and not pa.get("process_scenario_basis"):
+            raise ValueError("process scenario factors require process_scenario_basis")
+        process_total([([0]*n, [step[-1] for step in p["steps"]], p["qty"])])
         for i, (proc, cat, cycle, rate_pid, ops, cons, yld) in enumerate(p["steps"], start=1):
             if rate_pid is None:
                 # 外协：单价 × 基数 ÷ 良率，不走设备费率
@@ -1204,9 +1229,9 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
                           f'/${P3["yld"]}{pr},"")')
             cumul = (direct if i == 1 else
                      f'=IF(${P3["direct"]}{pr}="","",'
-                     f'${P3["direct"]}{pr}+N(${P3["cumul"]}{pr - 1}))')
+                     f'${P3["direct"]}{pr}+N(${P3["cumul"]}{pr - 1})/${P3["yld"]}{pr})')
             write_body(ws3, pr, [
-                i, p["part"], proc, cat, "本件", "in-house",
+                i, p["part"], proc, cat, "本件", "subcontract" if rate_pid is None else "in-house",
                 cycle if rate_pid else None, "模板节拍" if rate_pid else "外协无节拍",
                 rate_cell, rate_basis,
                 cons_v, yld, direct, cumul,
@@ -1214,6 +1239,9 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
             ], "Scenario")
             for k in ("rate", "cons", "direct", "cumul"):
                 ws3[f"{P3[k]}{pr}"].number_format = MONEY
+            if i == n:
+                for scenario, factor in factors.items():
+                    terminal_costs[scenario].append(f"${P3['cumul']}{pr}*'2-BOM'!${B['qty']}{p['row']}*{factor}")
             pdc_rows.append(pr)
             pr += 1
     proc_last = pr - 1
@@ -1236,15 +1264,19 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
                                for pp in routed_parts)
     else:
         pdc_covered = "0"
-    k_base = f'MAX(0,SUMIFS({amt_rng},{rt_rng},"<>预留")-({pdc_covered}))'
+    k_scenarios = {}
+    for scenario, amount_column in (("low", B["amt_low"]), ("base",B["counted_amt"]),("high",B["amt_high"])):
+        amount_range = f"'2-BOM'!${amount_column}$5:${amount_column}${bom_last}"
+        covered = "+".join(f"'2-BOM'!${amount_column}{p['row']}" for p in parts if p["steps"]) or "0"
+        k_scenarios[scenario] = f'MAX(0,SUMIFS({amount_range},{rt_rng},"<>预留")-({covered}))'
+    k_base = k_scenarios["base"]
     va_first = vr
 
     if pdc_rows:
-        pdc_sum = (f'SUMIFS(${P3["cumul"]}$5:${P3["cumul"]}{proc_last},'
-                   f'${P3["is_last"]}$5:${P3["is_last"]}{proc_last},"Y")')
+        pdc_sum = {k: "+".join(terminal_costs[k]) or "0" for k in terminal_costs}
         write_body(ws3, vr, [
-            "PDC（L0 工序合计）", "PDC", f"={pdc_sum}", f"={pdc_sum}", f"={pdc_sum}",
-            "L0", "in-house", "由工序行累计；区间未建模，故 Low = Base = High",
+            "PDC（L0 工序合计）", "PDC", f"={pdc_sum['low']}", f"={pdc_sum['base']}", f"={pdc_sum['high']}",
+            "L0", "in-house", "串联良率累计×每总成数量；场景系数来自属性表，未提供则保持基准且不声称工序不确定性已建模",
             "3-ProcessCost 工序行 Is Last Step = Y",
         ], "Calculated")
     else:
@@ -1259,8 +1291,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
 
     write_body(ws3, vr, [
         "PDC + PDOH + PAC（L2 比例，只覆盖无 L0 工序的 MAT）", "PDC+PDOH+PAC",
-        f'=({k_base})*{ref["K_VA_LOW"]}', f'=({k_base})*{ref["K_VA_BASE"]}',
-        f'=({k_base})*{ref["K_VA_HIGH"]}',
+        f'=({k_scenarios["low"]})*{ref["K_VA_LOW"]}', f'=({k_base})*{ref["K_VA_BASE"]}',
+        f'=({k_scenarios["high"]})*{ref["K_VA_HIGH"]}',
         "L2", "in-house",
         "k 的基数 = 全部非预留 MAT − 已建 L0 工序件的 MAT，"
         "避免与 L0 工序重复；判据按『是否有工序行』而非 Method=M2",
