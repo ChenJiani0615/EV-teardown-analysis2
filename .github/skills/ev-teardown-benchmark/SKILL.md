@@ -20,7 +20,7 @@ description: "从汽车电子总成拆解照片、零件清单和工程资料做
 
 ## 共用的证据主表
 
-以每个 `CS Part` 为主键保留原始字段、父件、数量、数量口径、质量、材料、尺寸、接口数、照片/裁切位置、出处与版本。原始事实、人工工程输入、推断、未知分列记录。父子层级不得展平后丢失；数量为空、零或异常时保留原值并标记暂定数量，不能无提示地当 1。`Number of Interface` 是接口数，不能直接当紧固点或螺钉数。证据细则见 [evidence-rules.md](./references/evidence-rules.md)，映射见 [part-mapping.md](./references/part-mapping.md)。
+以 `Record ID`（历史唯一件号可沿用 `CS Part`）为位置主键保留原始字段、父件、数量、数量口径、质量、材料、尺寸、接口数、照片/裁切位置、出处与版本。原始事实、人工工程输入、推断、未知分列记录。父子层级不得展平后丢失；数量为空、零或异常时保留原值并标记暂定数量，不能无提示地当 1。`Number of Interface` 是接口数，不能直接当紧固点或螺钉数。证据细则见 [evidence-rules.md](./references/evidence-rules.md)，映射见 [part-mapping.md](./references/part-mapping.md)。
 
 有清单时先运行：
 

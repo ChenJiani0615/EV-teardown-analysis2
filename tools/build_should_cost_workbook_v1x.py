@@ -231,11 +231,11 @@ def load_leaves(path: Path) -> list[dict]:
         for source_row, r in enumerate(csv.DictReader(f), start=2):
             raw_qty = _f(r.get("Quantity"))
             qty = raw_qty if raw_qty is not None and raw_qty > 0 else 1.0
-            raw_part = (r.get("CS Part") or "").strip()
+            raw_part = (r.get("Record ID") or r.get("CS Part") or "").strip()
             tw = _f(r.get("Total Weight (kg)"))
             pw = _f(r.get("Part Weight"))
             if pw is None:
-                pw = (tw or 0.0) / qty if qty else (tw or 0.0)
+                pw = tw / qty if tw is not None else None
             out.append({
                 "part": raw_part or f"UNIDENTIFIED-ROW-{source_row}",
                 "id_assumed": not bool(raw_part),
@@ -245,7 +245,13 @@ def load_leaves(path: Path) -> list[dict]:
                 "qty_raw": r.get("Quantity"),
                 "qty_basis": (r.get("Quantity Basis") or r.get("Qty Basis") or "").strip(),
                 "net_weight": pw,
-                "total_weight": tw if tw is not None else pw * qty,
+                "total_weight": tw if tw is not None else (pw * qty if pw is not None else None),
+                "record_id": (r.get("Record ID") or raw_part or f"ROW-{source_row}").strip(),
+                "source_row": r.get("Source Row") or source_row,
+                "source_path": r.get("Source Path") or "",
+                "mass_basis": r.get("Mass Accounting") or "unknown",
+                "record_role": r.get("Record Role") or "",
+                "parent_record": r.get("Parent Record ID") or "",
                 "group": (r.get("Material Group") or "").strip(),
                 "species": (r.get("Material Species") or "").strip(),
                 "length": _f(r.get("Length")) or 0.0,
@@ -254,25 +260,31 @@ def load_leaves(path: Path) -> list[dict]:
                 "ptype": (r.get("Part Type") or "").strip(),
                 "parent": (r.get("Parent Part No") or "").strip(),
             })
-    # 只有显式写明“每父件”时才沿父子链换算成每总成数量；未知口径不猜。
-    by_part = {lf["part"]: lf for lf in out if lf["part"]}
-
-    def effective_qty(lf, seen):
-        basis = lf.get("qty_basis", "").lower()
-        if basis not in ("per parent", "per assembly", "每父件", "每上级总成"):
-            return lf["qty"]
-        parent = by_part.get(lf["parent"])
-        if not parent or lf["part"] in seen:
-            lf["qty_context_assumed"] = True
-            return lf["qty"]
-        return lf["qty"] * effective_qty(parent, seen | {lf["part"]})
-
+    by_id = {}
+    by_part = {}
     for lf in out:
-        if lf.get("qty_basis", "").lower() in ("per parent", "per assembly", "每父件", "每上级总成"):
-            lf["qty"] = effective_qty(lf, set())
-            lf["qty_basis"] = ("每父件；父件缺失/层级成环，按1父件暂估"
-                               if lf.get("qty_context_assumed") else
-                               "每父件 × 父件每台数量 → 每台")
+        if lf["record_id"] in by_id:
+            raise ValueError("ambiguous duplicate CS Part: provide unique Record ID")
+        by_id[lf["record_id"]] = lf
+        by_part.setdefault(lf["part"], []).append(lf)
+    raw_quantities = {r["record_id"]: r["qty"] for r in out}
+    def effective_qty(lf, seen):
+        rid = lf["record_id"]
+        if rid in seen:
+            raise ValueError("cyclic BOM hierarchy")
+        if lf["qty_basis"].lower() not in ("per parent", "每父件", "每上级总成"):
+            return raw_quantities[rid]
+        parent = by_id.get(lf["parent_record"])
+        if parent is None:
+            candidates = by_part.get(lf["parent"], [])
+            if len(candidates) != 1:
+                raise ValueError("ambiguous or missing parent for per-parent quantity: " + rid)
+            parent = candidates[0]
+        return raw_quantities[rid] * effective_qty(parent, seen | {rid})
+    quantities = {lf["record_id"]: effective_qty(lf, set()) for lf in out}
+    for lf in out:
+        lf["qty"] = quantities[lf["record_id"]]
+
     return out
 
 
@@ -292,7 +304,7 @@ def load_attrs(path: Path | None) -> dict[str, dict]:
         rdr = csv.DictReader(f)
         extra = [c for c in (rdr.fieldnames or []) if c and c not in KNOWN]
         for r in rdr:
-            part = (r.get("CS Part") or "").strip()
+            part = (r.get("Record ID") or r.get("CS Part") or "").strip()
             if not part:
                 continue
             a: dict[str, object] = {}
@@ -304,6 +316,8 @@ def load_attrs(path: Path | None) -> dict[str, dict]:
                     a[c.strip().lower()] = float(v)
                 except ValueError:
                     a[c.strip().lower()] = v
+            if part in out:
+                raise ValueError("ambiguous duplicate attribute identity: " + part)
             out[part] = {
                 "object": (r.get("Procurement Object") or "").strip(),
                 "bottomup": (r.get("Bottom-up Model (Y/N)") or "").strip().upper() == "Y",
@@ -332,9 +346,11 @@ def load_prices(path: Path | None) -> dict[str, dict]:
     out = {}
     with path.open(encoding="utf-8-sig", newline="") as f:
         for r in csv.DictReader(f):
-            p = (r.get("CS Part") or "").strip()
+            p = (r.get("Record ID") or r.get("CS Part") or "").strip()
             if not p:
                 continue
+            if p in out:
+                raise ValueError("ambiguous duplicate price identity: " + p)
             out[p] = {
                 "low": _f(r.get("Price Low (CNY)")),
                 "high": _f(r.get("Price High (CNY)")),
@@ -1108,11 +1124,18 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         if parent_id in by_leaf_id:
             return hierarchy_path(by_leaf_id[parent_id], seen | {part_id}) + "/" + part_id
         return parent_id + "/" + part_id
+    def input_record(records, lf):
+        rid = lf.get("record_id", lf["part"])
+        if rid in records:
+            return records[rid]
+        if sum(x["part"] == lf["part"] for x in leaves) > 1 and lf["part"] in records:
+            raise ValueError("ambiguous shared input: use Record ID for " + lf["part"])
+        return records.get(lf["part"], {})
     r = 5
     for lf in leaves:
-        at = attrs.get(lf["part"], {})
+        at = input_record(attrs, lf)
         func, cat = function_category(lf["name"], lf["species"], prefix)
-        gp = resolve_price(lf, at, prices.get(lf["part"]), catalog)
+        gp = resolve_price(lf, at, input_record(prices, lf), catalog)
         priced = gp["base"] is not None
         parent_present = bool(lf.get("parent") and lf["parent"] in present_ids
                               and lf["parent"] != lf["part"])
@@ -1122,13 +1145,13 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         # 只有「材料成本」行（M2）才需要工序；交付价行不再生成工序
         need_pdc = bool(counted and not gp["complete"] and strength == "Normal")
         values = [
-            hierarchy_path(lf), lf["part"], lf["name"], "参考件" if parent_present else "汇总件", func, cat,
+            lf.get("source_path") or lf.get("record_id") or hierarchy_path(lf), lf["part"], lf["name"], "参考件" if parent_present else "汇总件", func, cat,
             "Make" if gp["method"] == "M2" else "Buy",
             "MAT-自制并入" if gp["method"] == "M2" else "MAT-零部件",
             lf["qty"], round(lf["net_weight"], 4) if lf["net_weight"] else None,
             "暂定 1（原数量缺失/≤0）" if lf.get("qty_assumed") else
             lf.get("qty_basis") or "清单 Quantity（每台待核）",
-            (sn.get("leaves") or "叶件清单") +
+            (sn.get("leaves") or "叶件清单") + f"；source row={lf.get('source_row')}；record={lf.get('record_id')}" +
             (f"；原数量={lf.get('qty_raw')}" if lf.get("qty_raw") is not None else "") +
             ("；件号缺失，临时行号" if lf.get("id_assumed") else ""),
             gp["base"], gp["low"], gp["high"], gp["method"] or "未定价",

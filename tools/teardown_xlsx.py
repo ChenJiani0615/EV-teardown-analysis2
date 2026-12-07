@@ -83,10 +83,11 @@ def load_rows(path: Path | str) -> tuple[list[str], list[dict[str, object]], dic
                   next(ws.iter_rows(min_row=HEADER_ROW, max_row=HEADER_ROW, values_only=True))]
         idx = {name: column_index_from_string(letter) - 1 for name, letter in COLS.items()}
         rows: list[dict[str, object]] = []
-        for raw in ws.iter_rows(min_row=HEADER_ROW + 1, values_only=True):
+        for source_row, raw in enumerate(ws.iter_rows(min_row=HEADER_ROW + 1, values_only=True), HEADER_ROW + 1):
             if not any(v not in (None, "") for v in raw):
                 continue
             rec = {k: (raw[i] if i < len(raw) else None) for k, i in idx.items()}
+            rec["source_row"] = source_row
             rec["levels"] = [raw[column_index_from_string(c) - 1] for c in LEVELS]
             rows.append(rec)
         wb.close()

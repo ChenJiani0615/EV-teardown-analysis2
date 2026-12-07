@@ -9,11 +9,8 @@
         --out data/ex90-ultra-obcm/derived/obcm-leaves.csv
 
 说明:
-    * 叶件 = 不被任何其他行的 Level 路径所包含的行 → 从结构上避免父子重复计重；
-    * 保留两类叶件：① 有总重的计量件；② Part Type == Standard 的紧固/密封件（其重量
-      已含在父件 Total Weight 内，输出里 Total Weight 留空，只计成本不计重量）；
-    * 既无重量又非标准件的叶节点会被跳过并在 stderr 列名单，不静默丢弃；
-    * --overrides 里的字段（如 Manufacturer / 长宽高）会覆盖宽表值。
+    保留全部结构叶节点；未知质量不等于零。输出源行、路径与父件证据，
+    不自动推断每父件数量或父件质量包含子件。非叶节点范围在对账中列明。
 """
 
 from __future__ import annotations
@@ -32,7 +29,8 @@ OUT_FIELDS = [
     "CS Part", "Name", "Quantity", "Part Weight", "Fastener Weight", "Total Weight (kg)",
     "Material Group", "Material Species", "Material Species (Tested)", "Manufacturer",
     "Marking Number", "Length", "Width", "Height", "Thickness (T)", "Part Type",
-    "Number of Interface", "Depth",
+    "Number of Interface", "Depth", "Record ID", "Source Row", "Source Path",
+    "Parent Part No", "Parent Record ID", "Quantity Basis", "Mass Accounting", "Record Role",
 ]
 
 NUM_RE = re.compile(r"-?\d+(?:\.\d+)?")
@@ -79,30 +77,11 @@ def main() -> int:
         for k in range(1, len(p)):
             prefix.add(p[:k])
 
-    # v3 修复（2026-11-04）：原条件 `and r["total_weight"]` 会把所有 Total Weight 为空的行
-    # 静默丢弃——紧固件 / O 圈 / 垫片这类标准件的 Total Weight 常为空（重量已含在父件内），
-    # 结果 EX90 DC-DC 少算 19 个挂靠位置 / 14 个料号 / 77 件实物（Level 1 少算 9.12 元/台）。
-    # 新规则：叶件 = 结构叶节点；若有重量则计量，若是标准件（Part Type == Standard）则保留
-    # 但标 Mass Accounting=含在父件，交由后续步骤决定是否计入质量基线。
-    leaves = [
-        r for r in sub
-        if r["path"] not in prefix
-        and (r["total_weight"] or (r.get("part_type") or "").strip().lower() == "standard")
-    ]
-    dropped = [
-        r for r in sub
-        if r["path"] not in prefix
-        and not r["total_weight"]
-        and (r.get("part_type") or "").strip().lower() != "standard"
-    ]
-    if dropped:
-        import sys as _sys
-        print(
-            f"⚠ 有 {len(dropped)} 个叶节点既无重量也非标准件，已跳过（请核对）：",
-            file=_sys.stderr,
-        )
-        for r in dropped[:10]:
-            print(f"    {r.get('cs_part')} / {r.get('name')}", file=_sys.stderr)
+    # Preserve structural leaves even when mass is unknown. Non-leaf rows remain
+    # in the source workbook; reconciliation explicitly reports this scope.
+    leaves = [r for r in sub if r["path"] not in prefix]
+    from collections import Counter
+    counts = Counter(str(r["cs_part"]).strip() for r in leaves)
     overrides = load_overrides(args.overrides) if args.overrides else {}
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -112,11 +91,21 @@ def main() -> int:
         w.writeheader()
         for r in leaves:
             part = str(r["cs_part"]).strip()
+            if counts[part] > 1 and part in overrides:
+                raise ValueError("ambiguous override for duplicate CS Part: " + part)
             ov = overrides.get(part, {})
             if ov:
                 hit += 1
             rec = {
                 "CS Part": part,
+                "Record ID": f"ROW-{r['source_row']}",
+                "Source Row": r["source_row"],
+                "Source Path": " / ".join(r["path"]),
+                "Parent Part No": "",
+                "Parent Record ID": "",
+                "Quantity Basis": ov.get("Quantity Basis", "unknown"),
+                "Mass Accounting": ov.get("Mass Accounting", "unknown"),
+                "Record Role": "unexpanded assembly" if str(r.get("part_type") or "").lower() == "assembly" else "leaf",
                 "Name": r["name"],
                 "Quantity": r["qty"],
                 "Part Weight": r["part_weight"],
@@ -135,8 +124,15 @@ def main() -> int:
                 "Number of Interface": r["interfaces"],
                 "Depth": r["depth"],
             }
+            parents = [x for x in sub if x["path"] == r["path"][:-1]]
+            if len(parents) == 1:
+                rec["Parent Part No"] = parents[0]["cs_part"]
+                rec["Parent Record ID"] = f"ROW-{parents[0]['source_row']}"
+            elif len(parents) > 1:
+                raise ValueError("ambiguous hierarchy path: " + rec["Source Path"])
             w.writerow(rec)
 
+    print(f"Scope reconciliation: input={len(rows)}, selected={len(sub)}, structural_nonleaf={len(sub)-len(leaves)}, output={len(leaves)}")
     # 标准件行输出时 Total Weight 留空（重量已含在父件内），因此求和只统计有重量的行
     weighed = [r for r in leaves if r["total_weight"]]
     total = sum(float(r["total_weight"]) for r in weighed)
