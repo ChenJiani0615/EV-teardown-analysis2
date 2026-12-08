@@ -2,7 +2,7 @@
 
 ## 零、交付形态
 
-四表路径默认交付 **xlsx**（一页签一表），Markdown 作为源文件保留。用固定短 ASCII 表名，中文长标题会被 Excel 的 31 字符限制截断并切开汉字：
+四表路径默认交付 **xlsx**（一页签一表），Markdown 作为源文件保留；两者以及最终 HTML 都位于仓库根目录 reports/。用固定短 ASCII 表名，中文长标题会被 Excel 的 31 字符限制截断并切开汉字：
 
 | Markdown 二级标题 | 页签名 |
 |---|---|
@@ -36,6 +36,15 @@ Scope ID: <与 Should-Cost --scope-id 完全一致的分析范围ID>
 **边界**〔工程推断〕：...
 **证据**〔资料事实〕：共 N 个件号，合计 X.XXX kg；数据来源 = <照片／CS 字段／CSV／工程说明>。
 **核验状态**：<是否取得 OEM 资料；失败要写明>
+
+逐行检索记录（每条独立成段，保留真实来源与失败原因）：
+
+M01 检索：<非敏感查询词>；<渠道>；<查到的文档/日期或未找到/不可访问的原因>；<该来源适配的指标及限制>
+
+MAT01 检索：<同上>
+
+C01 检索：<同上；成本证据可为已核验本地成本工作簿与参考案例>
+
 
 Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图复核数、适用接口面及无法判定原因；三层 Finding 数与编号。LIMITED 表示发现范围受限，不能以结构门禁替代工程核验。>
 
@@ -80,13 +89,13 @@ Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图�
 
 | 题目／一句话解释 | 可比方案／比较基准 | 相对优点 | 相对缺点 | 由此得到的启发 |
 |---|---|---|---|---|
-| **M01 <短英文题>**<br><中文一句话>〔证据标签〕 | <具体路线>｜<适用范围>｜<出处标注> | <针对同一基准的机理与条件> | <成立条件被破坏时的代价> | <拟借鉴设计 + 作用 + 代价 + 验证方法> |
+| **M01 <短英文题>**<br><本品事实与证据> | <具体路线>｜指标：<比较指标>；本品：<实际条件或未知>；基准：<条件或未知>；边界：<可比范围>；可比性：<直接可比/条件可比/不可比>｜<出处标注> | 本品：<相对基准的收益、机理与条件> | 本品：<相对基准的代价与限制> | <具体候选设计、机制、条件、代价、验证指标与通过条件> |
 
 ## B. 材料应用分析表
 （同上，编号 MAT01…）
 
 ## C. 成本构成分析表
-（同上，编号 C01…；无报价时表前加免责说明）
+（同上，编号 C01…；数值成本来自同范围 Should-Cost 或其中的取证数据，注明是估算还是取证；无有效成本数据的行用定性分析。）
 
 ## D. 总装工艺流程表
 
@@ -94,12 +103,13 @@ Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图�
 
 | 步骤 | 对象／部件 | 工艺或操作 | 先决条件及顺序依据 | 关键控制点 | 潜在缺陷及检查方式 | 证据状态 |
 |---|---|---|---|---|---|---|
-| D01 | <件号 + 名称 + 质量> | <候选动作或已证实动作> | 前置：无／Dxx,Dyy／未知；<顺序依据；未知时写候选路线> | <扭矩/胶量/定位等，未知写"待工艺验证"> | <缺陷模式 → 检查手段> | 〔资料事实：…〕/〔推断…〕 |
+| D01 | <Record ID + 名称 + 位置/数量（适用时）> | <一个主要动作；紧固件首次安装时附 首次安装：位置级 Record ID> | 前置：无／Dxx,Dyy／未知；依据：<装配可达性/物理依赖/来源或未知原因；未知时写候选路线> | <定位/压紧/可达性/工艺窗口；未知写待验证> | <缺陷模式>；检查：<方法及可用验收条件> | 〔资料事实：…〕/〔工程推断：…〕/〔待确认：…〕 |
 
 ## 结论
 
-- <取舍主线 1>
-- <取舍主线 2>
+- <先写实际来源覆盖情况；模型先验占比>50% 时使用：本次基准主要来自模型先验，未经外部核验，不宜直接用于定点决策。>
+- <取舍主线与已验证的设计发现，关联 Finding 和行号>
+- <有条件的候选建议及需要的验证>
 - <因证据不足暂不成立的结论>
 
 ## 补充需求（≤5）
@@ -130,7 +140,7 @@ Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图�
 **三段式，缺一段即不合格**：
 
 ```
-<具体路线>｜<适用范围：功率等级/电压平台/产量/工况>｜<出处标注>
+<具体路线>｜指标：<指标>；本品：<实际条件或未知>；基准：<对应条件或未知>；边界：<工况/规格/统计边界>；可比性：<直接可比/条件可比/不可比>｜<出处标注>
 ```
 
 - 必须写清比较对象**是什么路线**，不能只写"传统方案"。
@@ -157,7 +167,7 @@ Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图�
 
 ### 3. 相对优点 / 相对缺点
 
-- 两张都必须针对**同一个基准**展开。
+- 两列都以**本次被拆解产品**为主体，相对于第二列同一基准，统一以“本品：”起始。本品名称和本品件号可以出现于这两列；不得把基准的优势写作本品优势。不可比时写条件性的机理、已观察事实和缺口，不能下净优劣结论。
 - 写清机理、成立条件、受影响参数（热阻、电感、预紧力、公差链、节拍、良率、返修）。
 - 无法判断时写缺什么依据。
 
@@ -165,7 +175,7 @@ Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图�
 
 四要素缺一不可：
 
-`拟借鉴或调整的设计` + `预期作用` + `可能代价` + `验证方法`
+`拟借鉴或调整的设计` + `作用机制与预期效果` + `适用条件和可能代价` + `验证方法与可衡量的判据`
 
 反面示例：
 - ✗ "优化散热设计"（无动作）
@@ -183,7 +193,7 @@ Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图�
 
 | 题目／一句话解释 | 可比方案／比较基准 | 相对优点 | 相对缺点 | 由此得到的启发 |
 |---|---|---|---|---|
-| **M0x 功率级封装形态：判定为 P?（列候选）**<br>清单无独立模块件号，但存在 TIM 3 件 0.107 kg，故功率级**存在**、封装形态待判。〔工程推断：中高〕 | 分立器件阵列（TO/SOT 单管，无基板，多件号分散）｜适用于中小功率、需灵活选型｜〔模型先验，未核验〕 | <针对该基准> | <针对该基准> | <四要素> |
+| **M0x 功率级封装形态：判定为 P?（列候选）**<br>清单无独立模块件号，但存在 TIM 3 件 0.107 kg，故功率级**存在**、封装形态待判。〔工程推断：中高〕 | 分立器件阵列（TO/SOT 单管，无基板，多件号分散）｜适用于中小功率、需灵活选型｜〔模型先验，未核验〕 | 本品：<相对该基准的条件化判断> | 本品：<相对该基准的条件化判断> | <四要素> |
 
 要点：
 - 题目里必须写清**四个维度各自的判定等级 + 该等级的置信度 + 该维度的上限**，
@@ -205,7 +215,7 @@ Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图�
 |---|---|---|---|---|
 | **C0x 取消一级封装/一级装配的降本路径**<br>…〔工程推断〕 | <具体替代路线>｜<适用产量区间>｜〔模型先验，未核验〕 | 省封装与基板工序 | 均流与热扩散难度上升、工艺窗口收窄 | <需什么数据才能量化；验证方法> |
 
-要点：**只给路径与所需数据，不给降本百分比**。金额核算转本 Skill 的 `## Should-Cost` 路径（见 `workbook-spec.md`）。
+要点：有同范围、已重算的 Should-Cost 数字和可比替代输入时，使用实际引用和同口径计算给条件化区间；否则只给路径与所需数据，不给降本百分比。
 
 **4. 替代关系行（受证据阶梯约束，必须双标注）**
 
@@ -235,8 +245,7 @@ E3 + 可信度中 = 文档存在，但可能针对别的年款；E2 + 可信度�
 
 **落点规则**：
 
-1. **至少一行**的题目主语是"某个**功能面的界面形貌**"，而不是零件本身。
-   落 `A. 机械结构分析表`，编号顺排（`M0x`）。
+1. 有价值的实际观察或高价值候选特征至少有一个四表落点；若没有发现，不强制虚构正例。机械功能面的形貌优先落 `A. 机械结构分析表`，编号顺排（`M0x`）。
 2. 该行**不受质量占比门槛限制**——即使所在零件只有几十克，也必须占一行。
 3. 台账里记为 `无特征` 的接口面，**不单独占行**，但要在 §0 的"不确定项 / 证据边界"里
    用一句话交代：哪些面已核验为无特征、用的哪张照片哪个裁切。
@@ -246,7 +255,7 @@ E3 + 可信度中 = 文档存在，但可能针对别的年款；E2 + 可信度�
 
 | 题目／一句话解释 | 可比方案／比较基准 | 相对优点 | 相对缺点 | 由此得到的启发 |
 |---|---|---|---|---|
-| **M0x <功能面>的表面形貌：<观察到什么>**<br><哪个面、什么形态、覆盖范围>。〔资料事实：照片 + 裁切框〕<br>功能判读：<候选作用 1/2/3>〔工程推断〕 /〔待确认：需 …〕 | <常见做法>｜<适用范围>｜<出处标注> | <针对该基准> | <针对该基准> | <四要素> |
+| **M0x <功能面>的表面形貌：<观察到什么>**<br><哪个面、什么形态、覆盖范围>。〔资料事实：照片 + 裁切框〕<br>功能判读：<候选作用 1/2/3>〔工程推断〕 /〔待确认：需 …〕 | <常见做法>｜<适用范围>｜<出处标注> | 本品：<相对该基准的条件化判断> | 本品：<相对该基准的条件化判断> | <四要素> |
 
 **三条禁止**：
 
@@ -254,20 +263,21 @@ E3 + 可信度中 = 文档存在，但可能针对别的年款；E2 + 可信度�
 - ✗ 把"纹理存在"直接写成"已证实抑制泵出"——**存在 ≠ 功能已验证**，功能结论必须标〔工程推断〕或〔待确认〕，并给出区分方法（对比件、节距测量、侧光近拍、热循环试验）。
 - ✗ 因为 `probe` 未检出周期就写"无该特征"——只能写"本次裁切未检出"，并说明光照/分辨率限制。
 
-## 三、成本表专用要求
+## 三、四表深化分析要求
 
-表前必须有以下声明（无数据时）：
+**A 机械**：以功能与接口为起点，还原热、载荷、定位、绝缘、密封等路径；核对连接关系、几何、公差、接触压力、可达性、维修及制造路线。检查能否合并零件（相对运动、材料/绝缘差异、装配/维修要求），不以件数少推导更优。不强制设计创新数量。结合本品证据和真实基准，解释技术权衡；缺尺寸、边界或验证数据时保留候选。
 
-> 原始数据只有质量与接口数，没有报价、产量、良率；本表不给金额与百分比，只做驱动因素与计算模板。
+**B 材料**：先列本品材料在该部位承担的功能、约束（温度、电压、接触压力、腐蚀、老化等）、设计目标与可调整变量（牌号、厚度、结构、界面、工艺）。逐项区分材料固有属性和零件/系统有效性能；如 TIM 的导热系数须结合厚度与接触热阻、压紧和老化工况，不能用导热率单独排序。基准性能要有牌号/测试标准/条件，替代建议要评估兼容性、失效模式、制造与验证指标。没有实测或资料时不编材料性能。
 
-必须区分的四件事：
+**C 成本**：联合四表与 Should-Cost 的任务先完成正式估价及 Excel 重算，再引用同 Product ID / Scope ID 的结果。已有本品估价可分析其金额、区间、材料/加工驱动，不能冒充实价；不能用质量占比代替成本占比。按功能/采购层级匹配实物行，父总成与内部参考件不重复计算，供应商交付价不再另加同一工序 VA，MOH 已含在 VA。比较路线核对需求量、年份、币种、交付范围与技术条件。分析材料、件数、成形/加工、装配、工装、检验/良率的驱动，区分制造成本与售后或商业价格。没有替代方案真实输入时只给当前成本与定性方向，不把整个现行件价当作可节省成本。量化节省须使用同口径 baseline/alternative Low/Base/High，分别计算 ΔMAT 与 ΔVA（只计一次工装）；不把跨路线差异或释放产能直接写成现金节省。
 
-| 概念 | 是否可算 | 依据 |
-|---|---|---|
-| 质量占比 | 可（限于已列件号集合） | 清单重量算术 |
-| 成本占比 | 不可（除非拿到报价） | 需 BOM 报价 |
-| 维修备件售价 | 不可 | 需 OEM 售后询价，不能由 BOM 反推 |
-| 估算制造成本 | 有条件 | 需材料单价、工时费率、良率、产量 |
+在 C 的“由此得到的启发”内保留自然叙述并加一行可解析字段：
+- 定性：`成本口径：定性；缺口：<缺哪些本品/替代方案参数>`；不得附无依据金额、降本率或成本占比。
+- 估算：`成本口径：估算；成本引用：2-BOM!Y5,4-Summary!B12；计算：<实际公式与数量/边界>`。此处单元格地址只是语法示意，不得照抄，必须指向同范围工作簿的真实数值缓存。若替代方案仅为候选，写出所缺输入，不给未经建模的降本率。
+- 取证：`成本口径：取证；成本引用：2-BOM!M5；计算：<真实报价的数量与交付口径>`。报价必须有原证据，不得把 M2/M5 标成取证。
+每条 C 的相关来源、Record ID、成本方法和不确定性均可追溯。数值门禁核查引用、身份及数值存在性，不认证公式语义、报价真实性或节省值合理性，工程师仍需复核。
+
+**D 总装工艺**：从本次装配路径与物理依赖拆分。独立装配对象、不同连接方式、不同关键工艺窗口或不同检验节点原则上独立成行，禁止把大量部件的安装/插接/紧固/合盖/密封都合并成一个笼统步骤。允许同对象同工艺同控制点的重复操作合并；不人为规定最少步数。记录装配位置或 Record ID、适用数量、实际操作、前置和顺序依据，检查搬运/定位/方向、防错、工具可达性、接口开放/遮挡、返修、质量检查。紧固件首次安装用“首次安装：位置级ID,位置级ID”记录在工艺列；重复预紧/终拧/检验可以出现在其他步骤，但注明不是再次安装，数量只计一次。原始清单中的接口数不是螺钉数；不明确分配时注明未知，不把全部紧固件归给最后合盖。只给由物理依赖支持的拓扑顺序；没有产线证据则明确候选。工时/扭矩/胶量/固化时间不凭照片确定。前置列含“依据：”，缺陷列含“检查：”，证据状态标注原始事实或工程推断/待确认。
 
 ## 四、证据标签写法
 
@@ -284,7 +294,7 @@ E3 + 可信度中 = 文档存在，但可能针对别的年款；E2 + 可信度�
 
 > **纪律**：交付形态由用户指定。用户要求"四表"时，**不得新增第五个章节**。与热路径/退化相关的内容只能写进既有四表里，且只能作为**一行**，不能成章。
 
-写法：在 A 表（机械结构）或 B 表（材料）对应条目的"潜在缺陷及检查方式"列里写一行，句式固定为：
+写法：在 A 表（机械结构）或 B 表（材料）对应条目的相对缺点/启发列里写一行，句式固定为：
 
 ```
 退化风险：<机理名>；高发条件 <组合条件>；验证需 <测量方法>（不是看进出水温差）。
@@ -293,7 +303,7 @@ E3 + 可信度中 = 文档存在，但可能针对别的年款；E2 + 可信度�
 硬约束：
 
 - **不得代入假设数值**（$\Delta T$、$\tau$、$k$、$P_{dev}$ 等）。清单里没有的量，写出来就是伪造精度，只能写"机理名 + 高风险条件 + 需要什么测量"。
-- 泵出量由界面特征长度 $L$ 主导，不由导热率 $k$ 主导——这句可以写（属定性原理），但不得附带任何演算结果。
+- 热膨胀失配位移受特征长度影响；泵出还取决于 TIM 流变、压力、厚度、温度循环和表面形貌，不能仅凭特征长度推定泵出量。
 - 若用户的交付要求里**没有**热路径内容的位置，宁可不写，也不要为了放它而改结构。
 
 同一表面特征往往有多个接口面功能，逐面写，见 [surface-feature-matrix.md](./surface-feature-matrix.md)。
@@ -309,7 +319,7 @@ E3 + 可信度中 = 文档存在，但可能针对别的年款；E2 + 可信度�
 不要用"整体表现优秀""具有较强竞争力"这类无证据评价。
 
 ## Engineering content within the existing columns
-Do not add a fifth analysis table or extra A/B/C/D columns. Put per-metric comparability plus adjustment/assumptions in the comparison cell. Put the evidence→choice→mechanism/alternative→benefit/penalty→target candidate→test/pass-criterion chain in the insight cell. A uses function/interfaces and minimum-part candidates; B states Function/Constraints/Objective/Free variables; C links existing Part/Opportunity IDs and the common Should-Cost model or states no numerical analysis; D keeps the dependency DAG and places handling/access/error-proofing/rework/inspection in current columns. Missing target data permits only a candidate. Run benchmark_basis_check.py with --engineering-contract; its text checks do not certify engineering truth or require fixed words in every insight. Review the actual English mechanism, target fit, tradeoff and falsifiable check.
+Do not add a fifth analysis table or extra A/B/C/D columns. Put per-metric comparability plus adjustment/assumptions in the comparison cell. Put the evidence→choice→mechanism/alternative→benefit/penalty→target candidate→test/pass-criterion chain in the insight cell. A uses function/interfaces and minimum-part candidates; B states Function/Constraints/Objective/Free variables; C links existing Part/Opportunity IDs and the common Should-Cost model or states no numerical analysis; D keeps the dependency DAG and places handling/access/error-proofing/rework/inspection in current columns. Missing target data permits only a candidate. Run benchmark_basis_check.py with --engineering-contract --finding-contract (or --analysis-contract for an independent four-table check); add --should-cost for quantified C rows; its text checks do not certify engineering truth or require fixed words in every insight. Review the actual English mechanism, target fit, tradeoff and falsifiable check.
 
 ## Offline HTML delivery
 Run `python tools/build_benchmark_html.py --benchmark <Benchmark.xlsx> --should-cost <Should-Cost.xlsx> --product <identity-and-scope> --out <report.html>`. Either workbook is optional, but at least one is required. Optional --explode and --vehicle-photo accept only current local PNG/JPEG/WebP (Pillow required only for images), never remote images/SVG. --insights is a JSON list of {text, refs}; refs use benchmark:A-Mech!A3 or should_cost:2-BOM!B5 and must exist. Agent writes complete English engineering sentences tied to actual cells, never edits numeric values or HTML/CSS/JS. Reference existence is validated; semantic accuracy of the rewritten sentence still needs engineering review.

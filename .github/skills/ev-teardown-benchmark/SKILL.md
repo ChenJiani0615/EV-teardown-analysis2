@@ -36,10 +36,13 @@ python .github/skills/ev-teardown-benchmark/scripts/part_table_check.py <清单.
 
 - A 机械：封装、定位、压紧、密封、冷却、母排及可制造性。
 - B 材料：材料牌号、复合结构、热/电/腐蚀要求和替代条件。
-- C 成本构成：有证据的成本驱动与方向；没有逐件价格时不写金额、成本占比或确定降本额。
-- D 总装工艺：工序、先决条件、检验点与证据。用依赖关系排顺序；未知顺序标为候选路线，不写成实测产线。
+- C 成本构成：先定位成本驱动；联合交付时先完成并重算同范围 Should-Cost，再用实物 BOM、工序、机会及敏感性数据分析 C 表，估价不冒充报价。无数值依据时只写定性方向和缺口。
+- D 总装工艺：按实际装配对象、物理接口和操作拆分，检查定位/连接/紧固/固化/密封/检验及可返修性；只在前置、控制点和验证方法确实相同的情况下合并。用依赖关系排顺序；未知顺序标为候选路线，不写成实测产线。
 
 每个设计点写：本产品可核对事实 → 机制推断及替代解释 → 可比方案与适用条件 → 利弊 → 可验证启发。A/B/C 在撰写比较基准前实际查询获准本地案例和公开非敏感通用规格的 OEM/Tier-1 产品、技术资料或已验证应用；按 benchmark-sources.md 记录取证结果及失败原因，不能只凭模型先验直接填满。若检索不可用或无可比证据，仍交候选路线/阶段性对标，并在结论明示未经核验；结构门禁通过不等于工程验证通过。假设不能写成已证实结论，冷板投影面积与 TIM 接触面积是不同物理量，不能据面积不等判定互斥冷却路线；任何数量/质量/几何关系仅在有明确物理模型与边界时用于推断。比较列称“可比方案／比较基准”；单一案例不得写“业界通用”。区分产品实物、供应商资料、行业方案和模型先验；资料链接、发布时间、规格与产品适配性应可追溯。关键结论要能回到件号/照片/字段；质量、外包络体积、接口数不能单独证明内部流道、壁厚、耐压、螺钉数、工时或模具数量。参考 [benchmark-sources.md](./references/benchmark-sources.md)、[architecture-discovery.md](./references/architecture-discovery.md)、[output-template.md](./references/output-template.md)。
+
+### 四表工程分析契约
+详细规则、示例和写法以 [output-template.md](./references/output-template.md) 为准。A/B/C 的优点、缺点都评价本次被拆产品（单元格以“本品：”起始），比较基准始终是外部路线。按具体指标检查本品与基准的各自条件，缺条件就降为不可比或候选；不能给无法证实的性能、成本排序。每条比较在 0-Scope 单独写“行号 检索：查询词；渠道；所查来源及日期/失败原因；适配结果”，沿用本地取证，不公开内部资料。A 分析功能与接口、载荷/热/电路径、装配与维修；B 用材料的功能、约束、目标、可调整变量与失效机制筛选候选；C 明确相同采购/成本边界及实际成本引用；D 用前置依据、工艺控制和缺陷检查支撑顺序。Insight 必须明确动作、物理或成本机制、预期效果、成立条件、代价和可验证的验收指标；不按关键词堆砌。模型先验披露应在写结论时完成。该契约检查结构与引用，不证明实际工程判断正确。
 
 ### Finding Discovery（四表前必须执行）
 按 [finding-discovery.md](./references/finding-discovery.md) 建立本次任务的本地照片索引、接口面、功能路径与 Finding 台账；不要读取历史产品标准答案代替本轮发现。所有照片先逐批看索引页，再打开适用关键接口面的原图；有价值的局部区域用原生像素裁切。复用 `surface_scan.py probe` 作周期性咨询而非功能分类。不能因无比例尺、质量低或无独立件号而忽略可见特征；不清晰就标无法判定。完整覆盖是执行要求，发现多少创新不设最低数量。三层 Finding（architecture/component/feature）均需检查，重要发现按物理机制和决策价值筛选，不按质量排序。用路径证据与替代解释核验宏观架构，按表面实际对合对象调用机理库，避免把一个纹理、一个材料或尺寸直接推成确定的设计意图。
@@ -52,15 +55,15 @@ python .github/skills/ev-teardown-benchmark/scripts/surface_scan.py discovery-ch
 
 index 后必须实际判读、填写台账，再运行 discovery-check；命令成功不等于照片已查看。无照片使用 `index --no-photo --reason <明确原因> --out-dir <发现目录>`（可同时传显式身份）；此时检查和后续门禁省略 --photo-root，仍需完成适用功能路径和三层分析。缺图、候选路线等限制写入 0-Scope。报告中每个高价值/观察到的 Finding 都必须对应实际编号行，使用 F001 等 Finding ID；不添加第五张分析表。台账及原图仅存获准本地环境。
 
-四表写完再运行门禁；它拒绝空表、空路线/条件/出处，核对 D 表的结构化前置步骤与顺序矛盾，并核对模型先验占比与结论披露。D 表顺序列用 `前置：无`、`前置：D01,D02` 或 `前置：未知；候选路线`。把本次被拆总成专属的车型、件号前缀写进一行一个 token 的文件，用 `--ref-sample` 防止本产品被写成比较基准；没有专属 token 时须人工核对该项：
+四表写完导出后运行门禁；新报告的 --finding-contract 同时启用四表工程分析契约。它检查本品评价主体、指标可比性、逐行检索记录、成本引用、工序前置与检查方式、模型先验披露和 Finding 追溯。联合交付时附 --should-cost reports/<产品>_ShouldCost.xlsx（已重算），只有四表时不传，C 表不能伪造数值。D 表顺序列用 `前置：无`、`前置：D01,D02` 或 `前置：未知；候选路线`。把本次被拆总成专属的车型、件号前缀写进一行一个 token 的文件，用 `--ref-sample` 防止本产品被写成比较基准；没有专属 token 时须人工核对该项：
 
 ```bash
-python .github/skills/ev-teardown-benchmark/scripts/benchmark_basis_check.py <四表.xlsx> --ref-sample <本产品-token.txt> --engineering-contract --finding-contract --discovery <发现目录> --photo-root <原图目录>
+python .github/skills/ev-teardown-benchmark/scripts/benchmark_basis_check.py <四表.xlsx> --ref-sample <本产品-token.txt> --engineering-contract --finding-contract --discovery <发现目录> --photo-root <原图目录> [--should-cost reports/<产品>_ShouldCost.xlsx]
 ```
 
 结论按证据等级给，不把本产品的一处观察推广为行业规律。优先列能改变方案选择的补证项；表格完整格式与限制见 [output-template.md](./references/output-template.md)。
 
-四表写完导出 xlsx 交付，Markdown 只作源文件。用短 ASCII 表名（`0-Scope`/`A-Mech`/`B-Material`/`C-Cost`/`D-Process`/`E-Conclusion`/`F-Requests`），中文长标题会被 31 字符截断并切开汉字：
+四表 Markdown 源文件与 Excel 正式交付均保存在仓库根目录 reports/；中间数据和照片不放入交付目录，不上传真实结果。用短 ASCII 表名（`0-Scope`/`A-Mech`/`B-Material`/`C-Cost`/`D-Process`/`E-Conclusion`/`F-Requests`），中文长标题会被 31 字符截断并切开汉字：
 
 ```bash
 python tools/export_report.py <四表.md> --xlsx <四表.xlsx> --alias-names

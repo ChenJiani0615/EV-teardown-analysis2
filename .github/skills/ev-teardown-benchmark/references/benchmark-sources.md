@@ -94,13 +94,12 @@
 基准列单元格固定三段，用 `｜` 分隔：
 
 ```
-<具体路线>｜<适用范围：功率等级/电压平台/产量/工况>｜<出处标注>
+<具体路线>｜指标：<明确比较量>；本品：<本品数值/条件/未知>；基准：<对应值/条件/未知>；边界：<功能/工况/口径>；可比性：<直接可比/条件可比/不可比>｜<出处标注>
 ```
 
 示例（形式示范，不代表任何产品事实）：
 
-- ✓ `单面间接水冷 + 导热脂｜800 V 平台、200–300 A 相电流、量产乘用车｜〔出处：供应商 datasheet X 型号，2024 版〕`
-- ✓ `双面水冷夹持｜适用于高功率密度模块，量产件少见｜〔模型先验，未核验〕`
+- 格式示意（非真实产品数据）：`平面接触｜指标：界面热阻；本品：厚度未知；基准：厚度与压力未知；边界：仅结构路线参考；可比性：不可比｜〔模型先验，未核验〕`
 - ✗ `业界主流采用双面水冷`（无来源、无范围、把个别方案说成主流）
 - ✗ `传统方案用导热脂`（"传统方案"不是比较对象）
 
@@ -118,4 +117,4 @@
 这不是自贬，是让对方知道该在哪里投入核验成本。
 
 ## Per-metric comparability
-Each comparison states directly comparable (直接可比), conditional (条件可比: adjustment equation and assumptions), or incomparable (不可比: route reference only, no ranking). Check function, voltage/power, technology, integrated scope, test conditions, quantities/price unit and year for each metric. Normalize only with a justified scaling model; missing data stays unknown. Prefer recent production/application evidence in the same scenario; one example is not prevalence or causality. Public Skill structure validation is not behavior validation.
+Each row states the metric, actual product condition, reference condition, comparison boundary, and directly comparable (直接可比), conditional (条件可比: include 调整 and 假设), or incomparable (不可比: route reference only, no ranking). Prefer one metric per row; multiple genuinely related metrics must each have conditions and a clear comparability conclusion. Unknown conditions cannot justify direct quantitative comparison. Check function, voltage/power, technology, integrated scope, test conditions, quantities/price unit and year for each metric. Normalize only with a justified scaling model; missing data stays unknown. Prefer recent production/application evidence in the same scenario; one example is not prevalence or causality. Public Skill structure validation is not behavior validation.
