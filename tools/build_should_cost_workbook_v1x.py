@@ -60,6 +60,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from report_paths import report_path
 from catalog_v1x import load_catalog, match_price  # noqa: E402
 from domain_classify import (func_prefix_for, function_category, is_buy, name_subject,  # noqa: E402
                              route_for, route_strength)
@@ -165,6 +166,7 @@ BOM_SPEC = [
     ("mass_status", "Mass Boundary", 16),
     ("record_id", "Record ID", 20), ("parent_part", "Parent Part No", 20),
     ("parent_record", "Parent Record ID", 20),
+    ("has_l0", "Has L0 Route", 10),
 ]
 
 PROC_SPEC = [
@@ -999,7 +1001,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
                        else "unknown" if parent_present or lf["net_weight"] is None or str(lf.get("mass_basis","")).startswith("unresolved") else "independent")
         mass_formula = f'=IF(AND({B["mass_status"]}{r}="independent",ISNUMBER({B["netwt"]}{r})),{B["netwt"]}{r}*{B["qty"]}{r},"")'
         values.extend([valid_formula, mass_formula, mass_status,
-                       lf.get('record_id', lf['part']), lf.get('parent',''), lf.get('parent_record','')])
+                       lf.get('record_id', lf['part']), lf.get('parent',''), lf.get('parent_record',''), 'Y' if need_pdc else 'N'])
         write_body(ws2, r, values, "Estimated" if priced else "Unknown")
         for k in ("price", "p_low", "p_high", "counted_amt", "amt_low", "amt_high"):
             ws2[f"{B[k]}{r}"].number_format = MONEY
@@ -1223,7 +1225,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     k_scenarios = {}
     for scenario, amount_column in (("low", B["amt_low"]), ("base",B["counted_amt"]),("high",B["amt_high"])):
         amount_range = f"'2-BOM'!${amount_column}$5:${amount_column}${bom_last}"
-        covered = "SUM(" + ",".join(f"'2-BOM'!${amount_column}{p['row']}" for p in parts if p["steps"]) + ")" if pdc_rows else "0"
+        route_range = f"'2-BOM'!${B['has_l0']}$5:${B['has_l0']}${bom_last}"
+        covered = f'SUMIFS({amount_range},{route_range},"Y")'
         k_scenarios[scenario] = f'MAX(0,SUMIFS({amount_range},{rt_rng},"<>预留")-({covered}))'
     k_base = k_scenarios["base"]
     va_first = vr
@@ -1608,7 +1611,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         #   partial 时的缺价件数与完整串一律取自 B{r_ppc_cal}，与 4-Summary 同源。
         ("subtotal_label", f"=B{r_ppc_cal}",
          "直接粘为图表/表头标题；与 4-Summary「PPC 口径」同一格，不可能写出两种说法"),
-        ("m5_reserve_share", f"={nonanch}", "M5 与预留占全口径 MAT"),
+        ("m5_reserve_share", f"={nonanch}", "兼容键：M5 与零额历史预留占 MAT"),
+        ("m5_share", f'=IF($B${r_full}=0,"",C{row_m5}/$B${r_full})', "M5 实物金额占 MAT"),
         ("mat_anchored", f"=B{r_anch}", "M1–M4"),
         ("mat_full", f"=B{r_full}", "含 M5 与预留"),
         ("va_base", f"=B{r_va}", "VA 合计（L0 + L2，MOH 已包含）"),
@@ -1638,7 +1642,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         # ★ 第 2 列可能是公式或纯文本（caliber），公式必须原样写入
         c = ws4.cell(row=ppr, column=2, value=v)
         c.font = BODY_FONT
-        if k == "m5_reserve_share" or k in ("unpriced_share", "coverage_by_mass",
+        if k in ("m5_reserve_share","m5_share") or k in ("unpriced_share", "coverage_by_mass",
                                             "full_row_coverage"):
             c.number_format = PCT
         elif k in ("mat_anchored", "mat_full", "va_base", "ppc_base", "ppc_low", "ppc_high"):
@@ -1891,7 +1895,7 @@ def main() -> int:
     leaves = load_leaves(Path(a.bom))
     catalog = load_catalog(Path(a.catalog) if a.catalog else None)
     info = build(
-        leaves, Path(a.out), product=a.product,
+        leaves, report_path(Path(a.out)), product=a.product,
         attrs=load_attrs(Path(a.attrs) if a.attrs else None),
         prices=load_prices(Path(a.prices) if a.prices else None, strict_m5=a.strict_m5),
         catalog=catalog,

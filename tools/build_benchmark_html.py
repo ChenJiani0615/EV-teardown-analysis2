@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 from itertools import zip_longest
 from openpyxl import load_workbook
+from report_paths import report_path
 
 SECTIONS = ['Summary', 'Vehicle & Product Introduction', 'Exploded View',
             'Cost Breakdown', 'Cost Breakdown Insights',
@@ -257,7 +258,8 @@ METRICS = {
     'ppc_low': ('PPC · Low', 'CNY/unit'), 'ppc_base': ('PPC · Base', 'CNY/unit'),
     'ppc_high': ('PPC · High', 'CNY/unit'),
     'full_row_coverage': ('Physical rows with valid estimates', '%'),
-    'm5_reserve_share': ('M5 estimates and reserves / MAT', '%'),
+    'm5_reserve_share': ('M5 estimates / MAT (legacy reserve included)', '%'),
+    'm5_share': ('M5 physical estimates / MAT', '%'),
     'coverage_by_mass': ('Known physical mass priced', '%'),
     'unpriced_n': ('Required rows awaiting estimates', 'rows'),
 }
@@ -284,7 +286,7 @@ def render(data,explode=None,vehicle=None):
         summary+=''.join('<p class="flag">'+esc(w)+'</p>' for w in cost['issues'])
     summary+=''.join('<blockquote>'+esc(x['text'])+'<small>'+esc(', '.join(x['refs']))+'</small></blockquote>' for x in data['insights'])
     if cost and cost['available']:
-        summary+=metric_cards(cost['export'],('ppc_base','full_row_coverage','m5_reserve_share'))
+        summary+=metric_cards(cost['export'],('ppc_base','full_row_coverage','m5_share' if 'm5_share' in cost['export'] else 'm5_reserve_share'))
         summary+='<p>Prices are planning estimates; inspect method confidence and unresolved evidence before using a ranking.</p>'
     for key in (() if data['insights'] else ('A','B','C')):
         for row in data['tables'].get(key,{}).get('rows',[]):
@@ -322,6 +324,7 @@ def main():
     ap.add_argument('--explode',type=Path);ap.add_argument('--vehicle-photo',type=Path);ap.add_argument('--insights',type=Path)
     ap.add_argument('--allow-draft',action='store_true',help='diagnostic only; unresolved cache or validation errors must be disclosed')
     args=ap.parse_args()
+    args.out=report_path(args.out)
     data=build_data(args.product,args.benchmark,args.should_cost,args.insights)
     cost=data['cost']
     cache_warnings=[w for b in data['books'].values() for w in b['warnings']]

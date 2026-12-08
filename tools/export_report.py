@@ -18,6 +18,7 @@ import argparse
 import math
 import re
 from pathlib import Path
+from report_paths import report_path, preserve_report_source
 
 try:
     from docx import Document
@@ -210,6 +211,27 @@ def write_xlsx(blocks: list[tuple], path: Path, *, append_to: Path | None = None
     else:
         sections[0][1][:0] = pending
 
+    # Read identity from the actual scope section, not from filename or display title.
+    identity = {}
+    for name, sheet_blocks in sections:
+        if alias_sheet_name(name) != '0-Scope':
+            continue
+        for block in sheet_blocks:
+            if block[0] != 'p':
+                continue
+            for match in re.finditer(r'(?:^|\s)(Product ID|Scope ID)\s*[:：]\s*(.*?)(?=\s+(?:Product ID|Scope ID)\s*[:：]|$)', plain(block[1]), re.I):
+                key = 'identifier' if match[1].lower() == 'product id' else 'subject'
+                value = match[2].strip()
+                if not value or value.startswith('<'):
+                    continue
+                if key in identity and identity[key] != value:
+                    raise ValueError('Conflicting scope identity: '+key)
+                identity[key]=value
+    for key,value in identity.items():
+        previous=getattr(wb.properties,key)
+        if previous and previous != value:
+            raise ValueError('Workbook scope identity mismatch: '+key)
+        setattr(wb.properties,key,value)
     used: set[str] = set(wb.sheetnames) if exists else set()
     for name, sheet_blocks in sections:
         base = alias_sheet_name(name) if alias_names else name
@@ -452,6 +474,10 @@ def main() -> int:
     if not args.src.exists():
         raise SystemExit(f"找不到文件：{args.src}")
 
+    # All formal CLI outputs are stored in repository reports/; keep original input unchanged.
+    if args.append_to is not None:
+        args.append_to = report_path(args.append_to)
+    args.src = preserve_report_source(args.src)
     blocks = parse_blocks(args.src.read_text(encoding="utf-8"))
     if not blocks:
         raise SystemExit(f"{args.src} 没有解析出任何内容")
@@ -466,7 +492,7 @@ def main() -> int:
         return 0
 
     # 默认只出 Excel；Word 需显式 --docx
-    xlsx_path = args.xlsx or args.src.with_suffix(".xlsx")
+    xlsx_path = report_path(args.xlsx or args.src.with_suffix(".xlsx"))
     # 独立导出分支同样要接上 prefix / alias_names，否则 CLI 参数被静默丢弃
     write_xlsx(blocks, xlsx_path, prefix=args.sheet_prefix,
                alias_names=args.alias_names)
@@ -474,7 +500,7 @@ def main() -> int:
 
     if args.docx is not None:
         docx_path = args.src.with_suffix(".docx") if args.docx == Path("__auto__") else args.docx
-        write_docx(blocks, docx_path, args.footer)
+        write_docx(blocks, report_path(docx_path), args.footer)
         print(f"已写入 {docx_path}")
     return 0
 
