@@ -504,14 +504,20 @@ def cmd_index(args):
         draw = ImageDraw.Draw(canvas)
         for i,p in enumerate(paths[start:start+12]):
             rid = f"P{start+i+1:04d}"
-            with Image.open(p) as im:
-                width,height = im.size
-                preview = im.convert("RGB")
-                preview.thumbnail((300,195))
-                x,y = (i%3)*320,(i//3)*230
-                canvas.paste(preview,(x+(320-preview.width)//2,y+5))
-                draw.text((x+8,y+205),f"{rid}  {width} x {height}",fill="black")
-            rows.append(dict(zip(PHOTO_FIELDS,[rid,p.relative_to(root).as_posix(),_digest(p),width,height,"pending","","",""])))
+            x,y = (i%3)*320,(i//3)*230
+            width=height=""
+            status,reason="pending",""
+            try:
+                with Image.open(p) as im:
+                    preview = im.convert("RGB")
+                    width,height = im.size
+                    preview.thumbnail((300,195))
+                    canvas.paste(preview,(x+(320-preview.width)//2,y+5))
+            except (OSError,ValueError,Image.DecompressionBombError):
+                status,reason="unreadable","Original image could not be decoded; obtain a readable copy or disclose limitation"
+                draw.text((x+8,y+50),"UNREADABLE",fill="black")
+            draw.text((x+8,y+205),f"{rid}  {width} x {height}",fill="black")
+            rows.append(dict(zip(PHOTO_FIELDS,[rid,p.relative_to(root).as_posix(),_digest(p),width,height,status,"","",reason])))
         canvas.save(out/f"overview-{start//12+1:03d}.jpg",quality=90)
     _csv_write(out/"photo-index.csv",PHOTO_FIELDS,rows)
     surfaces = []
@@ -524,7 +530,7 @@ def cmd_index(args):
     _csv_write(out/"paths.csv",PATH_FIELDS,[{"Path ID":f"H{i:03d}","Domain":d,"Status":"pending"} for i,d in enumerate(DOMAINS,1)])
     _csv_write(out/"findings.csv",FINDING_FIELDS,[{"Finding ID":f"F{i:03d}","Level":d,"Status":"pending"} for i,d in enumerate(LEVELS,1)])
     (out/"discovery.json").write_text(json.dumps({"schema":"finding-discovery/v1","no_photo":args.no_photo,"reason":args.reason,"product_id":args.product_id,"scope_id":args.scope_id},ensure_ascii=False,indent=2),encoding="utf-8")
-    print(f"Indexed {len(rows)} photos. Review overview pages, then original images/crops. Fill the three evidence ledgers before report generation.")
+    print(f"Indexed {len(rows)} photos. Review overview pages, then original images/crops. Fill the photo review and evidence ledgers before report generation.")
     return 0
 
 
@@ -598,9 +604,16 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
                 if p is None:
                     continue
                 from PIL import Image
-                with Image.open(p) as im:
-                    if (str(im.width),str(im.height))!=(r["Width"],r["Height"]) or _digest(p)!=r["SHA256"]:
-                        issues.append(f"{r['Photo ID']}: original dimensions/hash changed")
+                if _digest(p)!=r["SHA256"]:
+                    issues.append(f"{r['Photo ID']}: original hash changed")
+                try:
+                    with Image.open(p) as im:
+                        im.load()
+                        if (str(im.width),str(im.height))!=(r["Width"],r["Height"]):
+                            issues.append(f"{r['Photo ID']}: original dimensions changed")
+                except (OSError,ValueError,Image.DecompressionBombError):
+                    if r["Status"]!="unreadable":
+                        issues.append(f"{r['Photo ID']}: original image unreadable")
         detail=set()
         for r in photos:
             pid=r["Photo ID"]; status=r["Status"]

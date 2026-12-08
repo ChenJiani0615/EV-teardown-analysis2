@@ -4,3 +4,7 @@ openpyxl>=3.1
 
 # 仅当需要导出 Excel / Word 报告（tools/export_report.py）时需要：
 python-docx>=1.1
+
+# Finding Discovery 照片索引、原图裁切、图片证据核查与周期咨询（有照片时）
+Pillow>=10.0
+numpy>=1.24

@@ -1,6 +1,6 @@
 # AI Benchmark 受控试用
 
-本版仅补齐 CLI 身份贯通与已选 L0 工序完整性，不扩展分析功能。保留四表、七表 v1x、M1–M5 与 Low/Base/High；PPTX 不在本轮重构范围。
+本开发分支包含身份、工序完整性、P0 成本口径与 Finding Discovery 改进；真实业务复验仍需本地执行。保留四表、七表 v1x、M1–M5 与 Low/Base/High；PPTX 不在本轮重构范围。
 
 ## 安装检查
 
@@ -12,6 +12,7 @@
 
 ```powershell
 python tests/test_cli_identity.py
+python tests/test_finding_discovery.py
 python tools/build_benchmark_html.py --help
 ```
 
@@ -28,7 +29,7 @@ Product ID: <本次获准产品身份>
 Scope ID: <本次明确分析范围>
 ```
 
-2. 通过正式 CLI 生成两本工作簿；显示名称与身份字段独立：
+2. 按 Skill 的 Finding Discovery 阶段索引原图、判读接口面、还原功能路径并填写三层发现台账。运行 discovery-check，写四表并执行 --finding-contract（带发现目录及原图目录；无图显式说明）。仅在本地保留证据；结构通过不代替工程复核。通过正式 CLI 生成两本工作簿；显示名称与身份字段独立：
 
 ```powershell
 python tools/export_report.py <approved-benchmark.md> --xlsx <approved-benchmark.xlsx> --alias-names
