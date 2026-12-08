@@ -320,8 +320,15 @@ def main():
     ap.add_argument('--benchmark',type=Path);ap.add_argument('--should-cost',type=Path)
     ap.add_argument('--product',required=True);ap.add_argument('--out',required=True,type=Path)
     ap.add_argument('--explode',type=Path);ap.add_argument('--vehicle-photo',type=Path);ap.add_argument('--insights',type=Path)
+    ap.add_argument('--allow-draft',action='store_true',help='diagnostic only; unresolved cache or validation errors must be disclosed')
     args=ap.parse_args()
     data=build_data(args.product,args.benchmark,args.should_cost,args.insights)
+    cost=data['cost']
+    cache_warnings=[w for b in data['books'].values() for w in b['warnings']]
+    if (cache_warnings or (cost and not cost['available'])) and not args.allow_draft:
+        ap.error('Final HTML blocked: recalculate and save Excel, resolve validation issues. Use --allow-draft only for a clearly labeled diagnostic report.')
+    if args.allow_draft and (cache_warnings or (cost and not cost['available'])):
+        data['source_check']['warnings'].insert(0,'DRAFT / NOT FOR FINAL DELIVERY — unresolved workbook validation or cache errors')
     result=render(data,embedded_image(args.explode),embedded_image(args.vehicle_photo))
     args.out.parent.mkdir(parents=True,exist_ok=True);args.out.write_text(result,encoding='utf-8')
     args.out.with_suffix('.json').write_text(json.dumps(data,ensure_ascii=False,indent=2,allow_nan=False),encoding='utf-8')

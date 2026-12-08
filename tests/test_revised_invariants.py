@@ -124,8 +124,7 @@ def main():
         assert "不完整 PPC" in a1 and "质量覆盖" in a1
         chem = val("RESERVE-CHEM", "Unit Price (= Base)")
         fast = val("RESERVE-FAST", "Unit Price (= Base)")
-        assert f"$Y${rows['A']}" in chem and f"$Y${rows['F']}" in fast
-        assert f"$Y${rows['C']}" not in chem + fast
+        assert chem == fast == 0, 'Automatic percentage reserves must be disabled'
         va = wb["3-ProcessCost"]
         labels = {va.cell(row, 1).value: row for row in range(1, va.max_row + 1)}
         total_formula = va.cell(labels["VA 合计"], 4).value

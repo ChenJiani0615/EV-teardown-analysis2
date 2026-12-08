@@ -141,7 +141,7 @@ def run(out,excel=False):
                     listed=94.46 if kind=='winding' else 112.46
                     actual=sum(r['Counted Amount'] or 0 for r in data['cost']['bom'] if r['Row Type']!='预留')
                     assert abs(actual-listed)<1e-8,(kind,actual,listed)
-                    assert abs(e['mat_full']['value']-(listed/.949-.9))<1e-8
+                    assert abs(e['mat_full']['value']-listed)<1e-8
                 (folder/(stage+'.html')).write_text(h.render(data),encoding='utf-8')
                 (folder/(stage+'.json')).write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8')
                 print(kind,stage,'coverage',e['full_row_coverage']['value'],'PPC',e['ppc_base']['value'],data['cost']['status'])

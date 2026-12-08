@@ -60,7 +60,7 @@ from openpyxl.utils import get_column_letter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from catalog_v1x import load_catalog, match_price  # noqa: E402
-from domain_classify import (func_prefix_for, function_category, is_buy,  # noqa: E402
+from domain_classify import (func_prefix_for, function_category, is_buy, name_subject,  # noqa: E402
                              route_for, route_strength)
 
 # ================================================================ 样式
@@ -122,12 +122,12 @@ PARAMS: list[tuple] = [
     ("MOH_RATIO", "MOH/MAT", 0.012, "-", "Estimated",
      "★ 只用于把 VA 拆成 PDC 与 MOH，不得在 VA 之上再叠一层"),
     # ---- 隐含件比例（Step 3）
-    ("S_CHEM", "隐含件比例：Chem+Scrap", 0.0395, "-", "Estimated", "校准文件 C 节 3.4%–4.5% 取中点"),
-    ("S_CHEM_LOW", "隐含件比例：Chem+Scrap（Low）", 0.034, "-", "Estimated", ""),
-    ("S_CHEM_HIGH", "隐含件比例：Chem+Scrap（High）", 0.045, "-", "Estimated", ""),
-    ("S_FAST", "隐含件比例：紧固件", 0.0115, "-", "Estimated", "0.7%–1.6% 取中点"),
-    ("S_FAST_LOW", "隐含件比例：紧固件（Low）", 0.007, "-", "Estimated", ""),
-    ("S_FAST_HIGH", "隐含件比例：紧固件（High）", 0.016, "-", "Estimated", ""),
+    ("S_CHEM", "停用：历史隐含件比例（兼容字段）", 0.0, "-", "Calculated", "完整拆解默认不补偿；有证据的遗漏物料单独列入 BOM"),
+    ("S_CHEM_LOW", "停用：历史隐含件比例（兼容字段）", 0.0, "-", "Calculated", "完整拆解默认不补偿；有证据的遗漏物料单独列入 BOM"),
+    ("S_CHEM_HIGH", "停用：历史隐含件比例（兼容字段）", 0.0, "-", "Calculated", "完整拆解默认不补偿；有证据的遗漏物料单独列入 BOM"),
+    ("S_FAST", "停用：历史隐含件比例（兼容字段）", 0.0, "-", "Calculated", "完整拆解默认不补偿；有证据的遗漏物料单独列入 BOM"),
+    ("S_FAST_LOW", "停用：历史隐含件比例（兼容字段）", 0.0, "-", "Calculated", "完整拆解默认不补偿；有证据的遗漏物料单独列入 BOM"),
+    ("S_FAST_HIGH", "停用：历史隐含件比例（兼容字段）", 0.0, "-", "Calculated", "完整拆解默认不补偿；有证据的遗漏物料单独列入 BOM"),
     # ---- 阈值（Step 7）
     ("TH_M5_L1", "结论等级 1 的非锚定占比上限", 0.15, "-", "Estimated", "★ 经验设定，待校准"),
     ("TH_M5_L3", "结论等级 3 的非锚定占比下限", 0.40, "-", "Estimated", "★ 经验设定，待校准"),
@@ -618,8 +618,9 @@ def _resolve_default(lf, at, catalog):
     ee_tokens = ("pcb", "pcba", "connector", "terminal", "sensor", "capacitor",
                  "mosfet", "igbt", "diode", "fuse", "wire harness", "mcu", "pmic",
                  "电路板", "连接器", "端子", "传感器", "电容", "芯片")
-    ee_text = " ".join((lf.get("group") or "", lf.get("species") or "",
-                        lf.get("name") or "")).lower()
+    # Parent context after the comma is not the physical object.
+    head, _ = name_subject(lf.get("name") or "")
+    ee_text = " ".join((lf.get("group") or "", lf.get("species") or "", head)).lower()
     is_ee = (lf.get("group") or "").strip().lower().startswith("ee") or any(
         token in ee_text for token in ee_tokens)
     if (not is_buy(lf["name"]) and not is_ee
@@ -843,8 +844,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         dr += 1
     dr += 1
     for t in (
-        "★ 隐含件预留：Reserve_c = MAX(0, s_c × T0 − 清单已列该类金额)。"
-        "预留计入『全口径』总额，不计入『已出价行数』。",
+        "★ 自动比例预留已停用；旧参数与两条零额行仅为兼容。"
+        "真实遗漏物料须依据证据另列 BOM，未知缺口只披露。",
         "★ 废料回收未单列建模；需要时只针对可回收金属单独核算。",
         "★ MOH 已在 VA 内：MOH/MAT 只用于 VA 内部拆分，不得在 VA 之上再叠一层。",
         "★ 当前未单列设备折旧与工装摊销；取得投资、寿命和产量后单独建模，并核对件价/机时费是否已含。",
@@ -968,7 +969,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
                       "should_count": not parent_present})
         r += 1
 
-    # 预留行（Row Type = 预留）；Low/High 使用各自场景的实物金额与比例。
+    # Disabled legacy reserve rows preserve downstream export compatibility only.
+    # Evidence-backed missing items must be entered as physical BOM rows.
     phys_last = r - 1
     phys_low = f"SUM('2-BOM'!${B['amt_low']}$5:${B['amt_low']}${phys_last})"
     phys_high = f"SUM('2-BOM'!${B['amt_high']}$5:${B['amt_high']}${phys_last})"
@@ -977,30 +979,19 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         ("CHEM", "S_CHEM", "S_CHEM_LOW", "S_CHEM_HIGH", "MAT-Chem"),
         ("FAST", "S_FAST", "S_FAST_LOW", "S_FAST_HIGH", "MAT-零部件"),
     ):
-        listed_base = "+".join(f"'2-BOM'!${B['counted_amt']}${p['row']}"
-                               for p in parts if p["counted"] and p["reserve_class"] == key) or "0"
-        listed_low = "+".join(f"'2-BOM'!${B['amt_low']}${p['row']}"
-                              for p in parts if p["counted"] and p["reserve_class"] == key) or "0"
-        listed_high = "+".join(f"'2-BOM'!${B['amt_high']}${p['row']}"
-                               for p in parts if p["counted"] and p["reserve_class"] == key) or "0"
-        lo_f = (f'=MAX(0,{ref[s_lo]}*{phys_low}/'
-                f'(1-{ref["S_CHEM_LOW"]}-{ref["S_FAST_LOW"]})-({listed_high}))')
-        mid_f = f'=MAX(0,{ref[s_mid]}*{ref["T0"]}-({listed_base}))'
-        hi_f = (f'=MAX(0,{ref[s_hi]}*{phys_high}/'
-                f'(1-{ref["S_CHEM_HIGH"]}-{ref["S_FAST_HIGH"]})-({listed_low}))')
+        lo_f = mid_f = hi_f = 0.0  # No percentage-based additions, even if legacy s is edited.
         values = [
             None, f"RESERVE-{key}", f"隐含件预留（{key}）", "预留", prefix,
             # ★ 必须与功能域透视里那一行完全一致，否则透视不闭合
             "隐含件预留", "Buy", bucket,
-            1, None, "比例补全", "校准文件 C 节比例 s",
+            1, None, "停用", "完整拆解默认不预留",
             mid_f, lo_f, hi_f, "M5",
-            f"隐含件预留：s_c × T0；s 见 1-Assumptions {s_mid} / {s_lo} / {s_hi}；"
-            f"只补清单可能遗漏的部分",
-            "校准文件 C 节", "—", "",
+            "历史兼容行：固定为零；有遗漏证据时另列实物件并估价",
+            "停用比例预留", "—", "",
             "", "未记录", "?",
             "Y",
             f'=IF(${B["counted"]}{r}="Y",${B["price"]}{r}*${B["qty"]}{r},"")',
-            "预留行：计入全口径总额，不计入已出价行数",
+            "历史兼容零额行：不增加 MAT，不计入实物覆盖",
             f'=IF(ISNUMBER(${B["p_low"]}{r}),${B["p_low"]}{r}*${B["qty"]}{r},"")',
             f'=IF(ISNUMBER(${B["p_high"]}{r}),${B["p_high"]}{r}*${B["qty"]}{r},"")',
         ]
@@ -1050,7 +1041,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
          WARN_FONT),
         ("★ 父件展开：子件参考价之和与父件价不一致时只列差额，不调平。", NOTE_FONT),
         ("★ Price Method：M1 取证价 / M2 影子计算（只含材料，加工在 3-ProcessCost）/ "
-         "M3 校准锚点 / M4 目录有来源区间 / M5 粗估（含质量轴回退）。", NOTE_FONT),
+         "M3 校准锚点 / M4 目录有来源区间 / M5 工程暂估/合格目录代理。", NOTE_FONT),
         ("★ [宽>10×] 行须先进待取证清单前 5；[包络] 表示目录无实证锚点。", NOTE_FONT),
     ):
         fn = note(ws2, fn, t, f_)
@@ -1395,7 +1386,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         ("M2 影子计算（材料成本）", ("M2",), "可在本工作簿复算；加工在 3-ProcessCost"),
         ("M3 校准锚点", ("M3",), "来自三份报告，须过 Fit Check"),
         ("M4 目录有来源区间", ("M4",), "来源与日期可追溯"),
-        ("M5 粗估（含质量轴回退）", ("M5",), "区间宽，进待取证清单"),
+        ("M5 工程暂估/合格目录代理", ("M5",), "区间宽，进待取证清单"),
         ("预留（隐含件）", None, "不计入已出价行数"),
     ]
     mr = s3 + 2
@@ -1684,8 +1675,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
          "2-BOM Price Low / Base / High"),
         ("隐含件预留区间", "预留金额",
          reserve_sum(lo_rng), reserve_sum(amt_rng), reserve_sum(hi_rng),
-         "比例↑→成本↑", "已列同类件先抵扣；区间按场景传播",
-         "S_CHEM / S_FAST Low/Base/High"),
+         "停用", "历史兼容行固定为零；真实遗漏另列实物",
+         "2-BOM RESERVE"),
     ]
     if n_qty_assumed:
         q_refs = ",".join(f"'2-BOM'!${B['price']}${p['row']}" for p in parts
@@ -1721,7 +1712,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     m5_parts = [p for p in parts if p["method"] == "M5"]
     wide = [p for p in parts if p["tier"] == "[宽>10×]"]
     ev_rows = [
-        ("M5 清单", f"{len(m5_parts)} 行使用 M5 粗估（含质量轴回退）；不得用于定点谈判",
+        ("M5 清单", f"{len(m5_parts)} 行使用 M5 工程暂估/合格目录代理；不得用于定点谈判",
          "2-BOM Price Method = M5", "Estimated", "低", "MAT",
          "逐件补型号 / 规格并重匹配目录；自制结构件可建 M2，电子件优先补按件报价", ""),
         ("[宽>10×] 清单", f"{len(wide)} 行区间宽于 10×",
@@ -1769,9 +1760,9 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         ("MOH 口径", "MOH 只用于 VA 内部拆分，未在 VA 之上叠加",
          "1-Assumptions MOH_RATIO", "Estimated", "中", "VA",
          "缺什么：报告的分项间接费比例表", ""),
-        ("隐含件预留", "Chem+Scrap 3.4%–4.5%、紧固件 0.7%–1.6%；仅用于定尺寸后算预留",
-         "1-Assumptions S_CHEM / S_FAST", "Estimated", "中", "MAT",
-         "缺什么：化学品类净重（拆解称重未覆盖）", ""),
+        ("隐含件预留", "自动比例补偿停用；兼容行固定为零，遗漏物料须有证据并单列",
+         "2-BOM RESERVE 兼容零额行", "Calculated", "—", "MAT",
+         "未知遗漏只披露；已含外购总成不得另计", ""),
         ("工装", "件价是否含工装由 Tooling In Price 承载；未明说时记 '?'；"
                  "当前未单列工装摊销，不能宣称其已准确计入 MOH",
          "2-BOM Tooling In Price", "Estimated", "中", "工装摊销",
@@ -1848,6 +1839,7 @@ def main() -> int:
         func_prefix=a.function_prefix,
     )
     print("OK", info)
+    print("NEXT REQUIRED: recalculate all formulas in local Excel (CalculateFullRebuild or full recalculation), save, then run HTML; openpyxl does not write formula caches.")
     return 0
 
 

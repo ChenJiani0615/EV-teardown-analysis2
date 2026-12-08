@@ -9,6 +9,14 @@ class PricingTests(unittest.TestCase):
         self.lf = dict(part='SYN', name='unknown electronic object', species='Copper', group='EE', net_weight=1, length=0,width=0)
         self.ev = dict(low=8,base=13,high=20,price_type='Parametric Estimate',basis='synthetic: material 6 + winding 5 + delivery 2; low 4+3+1; high 9+8+3',deliv='finished piece',date='2026',unit='CNY/piece')
         self.cat = dict(rows=[],by_key={},by_parent={})
+    def test_mechanical_head_not_electronics_context(self):
+        for context in ('PCB', 'Current Sensor'):
+            lf=dict(self.lf, name='Cover, '+context, species='Steel', group='Metal', net_weight=.1)
+            result=g.resolve_price(lf,{'object':'自制件','splits':{'STEEL (kg)':.1}},None,self.cat)
+            self.assertEqual(result['method'],'M2')
+        lf=dict(self.lf,name='PCB, Cover',group='EE',species='FR4')
+        self.assertNotEqual(g.resolve_price(lf,{'object':'自制件','splits':{'STEEL (kg)':.1}},None,self.cat)['method'],'M2')
+
     def test_preserve_model_base(self):
         p=g.resolve_price(self.lf,{},self.ev,self.cat)
         self.assertEqual((p['method'],p['base']),('M5',13))
