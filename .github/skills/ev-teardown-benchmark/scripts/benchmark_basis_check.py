@@ -10,7 +10,7 @@
     1. 三段式完整：<具体路线>｜<适用范围>｜<出处标注> 缺一段即不合格
     2. 出处标注只允许三种：〔出处：…〕 / 〔模型先验，未核验〕 / 〔待确认：需 …〕
     3. 本产品 token 不得出现在第二列（通过 --ref-sample 指定）
-    4. 优点/缺点列不得把"参照样本"当作比较对象写死（参照样本 token 出现在第 3/4 列）
+    4. 优点/缺点评价本次被拆解产品相对于第二列路线；本产品 token 仅禁止出现在基准列
     5. 模型先验占比过高（>50% 基准行）必须在结论段显式声明
     6. D 表逐行写 `前置：Dxx / 无 / 未知`；后置依赖与未知却未标候选路线均失败
 
@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -211,18 +212,151 @@ def check_cell(cell: str | None, sheet: str, row: int, tokens_re, issues: list, 
             break  # 每格只报一次
 
 
-def check_adv_dis(cell: str | None, sheet: str, row: int, col_name: str, tokens_re, issues: list, stats: dict) -> None:
-    """优点/缺点列不得把参照样本当作比较对象写死。"""
-    if not cell or not tokens_re:
-        return
-    text = str(cell)
-    for m in tokens_re.finditer(text):
-        issues.append(
-            f"{sheet} 第 {row} 行 {col_name}列：出现参照样本 token「{m.group(0)}」——"
-            f"优缺点必须针对基准列对象，不得把参照样本当比较对象写死"
-        )
-        stats["ref_in_advdis"] += 1
-        break
+# Explicit authoring contract for current four-table reports. No keyword scoring of
+# engineering insight quality; the checks below validate roles, traceability and fields.
+ROW_ID = re.compile(r"^\s*(MAT\d+|M\d+|C\d+|D\d+)\b")
+FIELD_SEP = r"[；;\n]"
+COST_REF = re.compile(r"(?:2-BOM|3-ProcessCost|4-Summary|5-Opportunity|5-Opportunities|6-Sensitivity|7-Evidence)![A-Z]{1,3}[1-9]\d*",re.I)
+
+
+def field(text, label):
+    m = re.search(r"(?:^|[；;\n])\s*"+re.escape(label)+r"\s*[:：]\s*([^；;\n]+)",text)
+    return m.group(1).strip() if m else ""
+
+
+def scope_text(wb):
+    return "\n".join(str(c) for ws in wb.worksheets
+                     if ws.title in ("0-Scope","8-Bench-0-Scope","0. 对象、证据范围与关键不确定项")
+                     for row in ws.iter_rows(values_only=True) for c in row if c is not None)
+
+
+def workbook_identity(wb):
+    result={}
+    text=scope_text(wb)
+    for key,label,prop in (("product_id","Product ID","identifier"),("scope_id","Scope ID","subject")):
+        found={m.strip() for m in re.findall(r"(?:^|\n)"+label+r"\s*[:：]\s*([^\n]+)",text,re.I) if m.strip()}
+        value=getattr(wb.properties,prop,None)
+        if value:found.add(str(value).strip())
+        if len(found)>1:
+            raise ValueError("Conflicting workbook identity: "+key)
+        if found:result[key]=next(iter(found))
+    return result
+
+
+def check_analysis_contract(wb, issues, cost_path=None):
+    """Check the new analysis contract without inventing content or declaring design truth."""
+    stats={"role_rows":0,"comparison_rows":0,"cost_link_rows":0,"qualitative_cost_rows":0,"assembly_rows":0}
+    scope=scope_text(wb)
+    cost=None
+    cost_identity_verified=False
+    cache={}
+    seen={}
+    try:
+        # The combined workbook is also an admissible source.
+        if cost_path:
+            cost=load_workbook(cost_path,read_only=True,data_only=True)
+        elif "2-BOM" in wb.sheetnames:
+            cost=wb
+        if cost:
+            left,right=workbook_identity(wb),workbook_identity(cost)
+            cost_identity_verified=all(left.get(k) and left.get(k)==right.get(k) for k in ("product_id","scope_id"))
+            if not cost_identity_verified:
+                issues.append("Cost source must match explicit Product ID and Scope ID")
+        for sheet in find_bench_sheets(wb):
+            for idx,row in enumerate(wb[sheet].iter_rows(values_only=True),1):
+                if not row or not row[0]:continue
+                m=ROW_ID.match(str(row[0]))
+                if not m:continue
+                rid=m[1]
+                label=f"{sheet}:{idx} {rid}"
+                if rid in seen:issues.append(f"{label}: duplicate report row ID")
+                seen[rid]=label
+                if len(row)<5 or not all(str(x or "").strip() for x in row[:5]):
+                    issues.append(f"{label}: all five analysis columns require content")
+                    continue
+                topic,basis,adv,dis,insight=map(str,row[:5])
+                if not all(re.match(r"^\s*本品\s*[:：]\s*\S",v) for v in (adv,dis)):
+                    issues.append(f"{label}: both relative advantages/disadvantages must explicitly evaluate 本品")
+                else:stats["role_rows"]+=1
+                parts=basis.split("｜")
+                if len(parts)==3:
+                    metric,own,comparison,boundary=(field(parts[1],k) for k in ("指标","本品","基准","边界"))
+                    state=field(parts[1],"可比性")
+                    if not all((metric,own,comparison,boundary)) or state not in ("直接可比","条件可比","不可比"):
+                        issues.append(f"{label}: comparison needs metric, actual product condition, baseline condition, boundary and comparability")
+                    elif state=="条件可比" and not (field(parts[1],"调整") and field(parts[1],"假设")):
+                        issues.append(f"{label}: conditional comparison needs explicit adjustment and assumptions")
+                    else:stats["comparison_rows"]+=1
+                # Record retrieval/disposition once per report row, in existing 0-Scope.
+                if not re.search(r"(?m)^\s*"+re.escape(rid)+r"\s+检索\s*[:：]\s*\S",scope):
+                    issues.append(f"{label}: missing row-level retrieval record in 0-Scope")
+                if not rid.startswith("C"):continue
+                mode=field(insight,"成本口径")
+                if mode=="定性":
+                    stats["qualitative_cost_rows"]+=1
+                    if not field(insight,"缺口"):
+                        issues.append(f"{label}: qualitative cost row requires missing inputs")
+                    if re.search(r"(?:CNY|RMB|USD|EUR|元|人民币|美元)\s*[/]?\s*\d|\d(?:[\d.,]*)\s*(?:CNY|RMB|USD|EUR|元|人民币|美元)|(?:降本|节省|成本占比)\s*[:：约为]?\s*\d+(?:\.\d+)?\s*%",topic+" "+adv+" "+dis+" "+insight,re.I):
+                        issues.append(f"{label}: qualitative cost row contains a numerical cost claim")
+                elif mode in ("估算","取证"):
+                    refs=field(insight,"成本引用")
+                    tokens=[x.strip() for x in re.split(r"[,，]",refs) if x.strip()]
+                    if not cost or not cost_identity_verified or not tokens or not field(insight,"计算"):
+                        issues.append(f"{label}: numerical cost analysis needs matching workbook, cell references and calculation")
+                        continue
+                    valid=True
+                    for token in tokens:
+                        if not COST_REF.fullmatch(token):
+                            issues.append(f"{label}: invalid cost cell reference {token}")
+                            valid=False
+                            continue
+                        sheet_name,coordinate=token.split("!")
+                        if sheet_name not in cost.sheetnames:
+                            issues.append(f"{label}: missing cost sheet {sheet_name}")
+                            valid=False
+                            continue
+                        key=(sheet_name,coordinate)
+                        if key not in cache:cache[key]=cost[sheet_name][coordinate].value
+                        value=cache[key]
+                        if not isinstance(value,(int,float)) or isinstance(value,bool) or not math.isfinite(value):
+                            issues.append(f"{label}: cost reference {token} must contain a finite cached number; recalculate")
+                            valid=False
+                    if valid:stats["cost_link_rows"]+=1
+                else:
+                    issues.append(f"{label}: cost insight needs 成本口径：定性/估算/取证")
+        name=next((s for s in PROCESS_SHEETS if s in wb.sheetnames),None)
+        installed={}
+        if name:
+            for idx,row in enumerate(wb[name].iter_rows(values_only=True),1):
+                if not row or not row[0]:continue
+                m=ROW_ID.match(str(row[0]))
+                if not m or not m[1].startswith("D"):continue
+                rid=m[1];label=f"{name}:{idx} {rid}"
+                if len(row)<7 or not all(str(x or "").strip() for x in row[:7]):
+                    issues.append(f"{label}: all seven process fields require content")
+                    continue
+                obj,op,dependency,control,defect,evidence=map(str,row[1:7])
+                if not field(dependency,"依据"):
+                    issues.append(f"{label}: dependency needs actual basis or an explicit unknown reason")
+                if not re.search(r"资料事实|工程输入|工程推断|待确认|推断|候选",evidence):
+                    issues.append(f"{label}: missing process evidence status")
+                # First installation and later torque/inspection are different operations.
+                # A physical first-installation group cannot be counted at two steps.
+                group=field(op,"首次安装")
+                if group:
+                    for gid in re.split(r"[,，]",group):
+                        gid=gid.strip()
+                        if not gid:continue
+                        if gid in installed:issues.append(f"{label}: first-installation group {gid} already assigned to {installed[gid]}")
+                        else:installed[gid]=rid
+                if not field(defect,"检查"):
+                    issues.append(f"{label}: defect needs an inspection method or explicit missing method")
+                stats["assembly_rows"]+=1
+    except (OSError,ValueError,KeyError,TypeError) as exc:
+        issues.append(f"Analysis contract input invalid: {exc}")
+    finally:
+        if cost is not None and cost is not wb:cost.close()
+    return stats
 
 
 def discovery_report_context(wb):
@@ -266,6 +400,8 @@ def main() -> int:
                     help="本产品 token 文件路径；未提供则跳过身份污染检查")
     ap.add_argument("--engineering-contract", action="store_true", help="检查逐指标可比性与候选验证链")
     ap.add_argument("--finding-contract", action="store_true", help="New analysis: require complete Finding Discovery process and report traceability")
+    ap.add_argument("--analysis-contract", action="store_true", help="Current four-table content and cost traceability contract; also implied by --finding-contract")
+    ap.add_argument("--should-cost",type=Path,help="Same-scope recalculated Should-Cost workbook for numerical C-table claims")
     ap.add_argument("--discovery",type=Path,help="Local discovery directory generated by surface_scan.py index")
     ap.add_argument("--photo-root",type=Path,help="Original local photo directory (omit only for explicit no-photo analysis)")
     ap.add_argument("--json", action="store_true", help="输出 JSON 到 --out")
@@ -322,8 +458,7 @@ def main() -> int:
             if isinstance(bench, str) and "〔模型先验，未核验〕" in bench:
                 stats["model_prior"] += 1
 
-            check_adv_dis(adv, sheet, idx, "优点", REF_TOKEN_RE, issues, stats)
-            check_adv_dis(dis, sheet, idx, "缺点", REF_TOKEN_RE, issues, stats)
+            # Product tokens are legitimate in its own relative advantages/disadvantages.
         if sheet_rows == 0:
             issues.append(f"{sheet} 没有可检查的编号基准行")
 
@@ -344,6 +479,8 @@ def main() -> int:
             )
         stats["high_model_prior"] = 1
 
+    if args.analysis_contract or args.finding_contract:
+        stats["analysis_contract"]=check_analysis_contract(wb,issues,args.should_cost)
     if args.discovery:
         from surface_scan import validate_discovery
         identity, report_rows, duplicates, disclosure = discovery_report_context(wb)
@@ -374,6 +511,8 @@ def main() -> int:
             print("  ✗", issue)
         if ok:
             print("基准列全部合规：三段式完整、出处合法、无参照样本污染。")
+            if args.analysis_contract or args.finding_contract:
+                print("Four-table analysis structure and traceability checked; engineering validity requires review.")
             print("Finding Discovery process checked (not engineering truth)." if args.discovery else "Legacy structure-only check: Finding Discovery NOT checked.")
 
     return 0 if ok else 1
