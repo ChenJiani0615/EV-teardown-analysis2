@@ -32,6 +32,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
+import json
+import re
 import os
 import sys
 from pathlib import Path
@@ -417,9 +420,328 @@ def cmd_check(args) -> int:
     return 0
 
 
+# Finding Discovery v1: local evidence only; deterministic inventory and checks.
+# Original surface_scan init/probe/check remain available for historical reports.
+PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
+PHOTO_FIELDS = ["Photo ID","Path","SHA256","Width","Height","Status","Record IDs","View","Reason"]
+DISC_SURFACE_FIELDS = COLUMNS + ["Surface ID","Record IDs","Photo ID"]
+PATH_FIELDS = ["Path ID","Domain","Status","Nodes and interfaces","Photo IDs","Evidence","Alternative","Missing or validation"]
+FINDING_FIELDS = ["Finding ID","Level","Status","Priority","Record IDs","Observation","Interface","Photo IDs","Surface IDs","Path IDs","Evidence","Problem","Mechanism","Alternative","Benefit","Trade-off","Verification","Confidence","Report Rows","Reason"]
+LEVELS = ("architecture","component","feature")
+DOMAINS = ("thermal","electrical","load","assembly")
+
+
+def _csv_write(path, fields, rows):
+    with path.open("w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def _csv_read(path, fields):
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        if not set(fields).issubset(reader.fieldnames or []):
+            raise ValueError(f"{path.name}: missing required columns")
+        return [{k:(r.get(k) or "").strip() for k in fields} for r in reader]
+
+
+def _ids(s):
+    return [v.strip() for v in re.split(r"[,;，；]", s) if v.strip()]
+
+
+def _digest(p):
+    with p.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest() if hasattr(hashlib,"file_digest") else _digest_chunks(f)
+
+
+def _digest_chunks(f):
+    h = hashlib.sha256()
+    for block in iter(lambda:f.read(1024*1024), b""):
+        h.update(block)
+    return h.hexdigest()
+
+
+def _photo_files(root):
+    root = root.resolve()
+    if not root.is_dir():
+        raise ValueError("photo root must be a directory")
+    paths = []
+    for p in root.rglob("*"):
+        if p.is_file() and p.suffix.lower() in PHOTO_SUFFIXES:
+            if p.is_symlink() or not p.resolve().is_relative_to(root):
+                raise ValueError("photo symlink or path outside approved local root")
+            paths.append(p)
+    return sorted(paths, key=lambda p:p.relative_to(root).as_posix())
+
+
+def _box(text, width, height):
+    xy = tuple(int(x.strip()) for x in text.split(","))
+    if len(xy)!=4 or not (0<=xy[0]<xy[2]<=width and 0<=xy[1]<xy[3]<=height):
+        raise ValueError("invalid native pixel crop")
+    return xy
+
+
+def cmd_index(args):
+    from PIL import Image, ImageDraw
+    out = Path(args.out_dir).resolve()
+    root = Path(args.photos).resolve() if args.photos else None
+    if root and (out == root or out.is_relative_to(root)):
+        _die("discovery directory must be outside photo root (avoid indexing generated images)")
+    if out.exists() and any(out.iterdir()):
+        _die("discovery directory must be empty; do not overwrite review records")
+    if args.no_photo and not args.reason.strip():
+        _die("explicit no-photo reason required")
+    paths = _photo_files(root) if root else []
+    if root and not paths:
+        _die("no supported photos; explicitly select --no-photo with reason if appropriate")
+    out.mkdir(parents=True, exist_ok=True)
+    rows = []
+    # Paginated overview sheets; no resizing of original evidence or semantic inference.
+    for start in range(0,len(paths),12):
+        canvas = Image.new("RGB",(960,920),"white")
+        draw = ImageDraw.Draw(canvas)
+        for i,p in enumerate(paths[start:start+12]):
+            rid = f"P{start+i+1:04d}"
+            with Image.open(p) as im:
+                width,height = im.size
+                preview = im.convert("RGB")
+                preview.thumbnail((300,195))
+                x,y = (i%3)*320,(i//3)*230
+                canvas.paste(preview,(x+(320-preview.width)//2,y+5))
+                draw.text((x+8,y+205),f"{rid}  {width} x {height}",fill="black")
+            rows.append(dict(zip(PHOTO_FIELDS,[rid,p.relative_to(root).as_posix(),_digest(p),width,height,"pending","","",""])))
+        canvas.save(out/f"overview-{start//12+1:03d}.jpg",quality=90)
+    _csv_write(out/"photo-index.csv",PHOTO_FIELDS,rows)
+    surfaces = []
+    if args.no_photo:
+        surfaces.append({"接口面":"全部接口面","面向对象":"无照片","Surface ID":"S001","判读结论":"缺图","备注":args.reason})
+    else:
+        for i,(cls,target) in enumerate(SURFACE_CLASSES,1):
+            surfaces.append({"接口面":cls,"面向对象":target,"Surface ID":f"S{i:03d}","判读结论":"未查看"})
+    _csv_write(out/"surface-ledger.csv",DISC_SURFACE_FIELDS,surfaces)
+    _csv_write(out/"paths.csv",PATH_FIELDS,[{"Path ID":f"H{i:03d}","Domain":d,"Status":"pending"} for i,d in enumerate(DOMAINS,1)])
+    _csv_write(out/"findings.csv",FINDING_FIELDS,[{"Finding ID":f"F{i:03d}","Level":d,"Status":"pending"} for i,d in enumerate(LEVELS,1)])
+    (out/"discovery.json").write_text(json.dumps({"schema":"finding-discovery/v1","no_photo":args.no_photo,"reason":args.reason,"product_id":args.product_id,"scope_id":args.scope_id},ensure_ascii=False,indent=2),encoding="utf-8")
+    print(f"Indexed {len(rows)} photos. Review overview pages, then original images/crops. Fill the three evidence ledgers before report generation.")
+    return 0
+
+
+def cmd_crop(args):
+    from PIL import Image
+    directory = Path(args.discovery)
+    rows = _csv_read(directory/"photo-index.csv",PHOTO_FIELDS)
+    row = next((r for r in rows if r["Photo ID"]==args.photo_id),None)
+    if row is None:
+        _die("unknown photo ID")
+    root = Path(args.photo_root).resolve()
+    p = (root/row["Path"]).resolve()
+    if not p.is_relative_to(root) or _digest(p)!=row["SHA256"]:
+        _die("photo path/hash mismatch; original evidence changed")
+    with Image.open(p) as im:
+        xy = _box(args.box,*im.size)
+        target = directory/"crops"/(args.photo_id+"-"+"-".join(map(str,xy))+".png")
+        target.parent.mkdir(exist_ok=True)
+        im.crop(xy).save(target)
+    print(target)
+    return 0
+
+
+def validate_discovery(directory, photo_root=None, report_rows=None, identity=None):
+    """Process/traceability checks only; never infer physical truth from checked boxes."""
+    directory = Path(directory)
+    issues, limitations = [], []
+    stats = {}
+    try:
+        meta = json.loads((directory/"discovery.json").read_text(encoding="utf-8"))
+        if meta.get("schema")!="finding-discovery/v1" or not isinstance(meta.get("no_photo"),bool):
+            raise ValueError("invalid discovery schema")
+        photos = _csv_read(directory/"photo-index.csv",PHOTO_FIELDS)
+        surfaces = _csv_read(directory/"surface-ledger.csv",DISC_SURFACE_FIELDS)
+        paths = _csv_read(directory/"paths.csv",PATH_FIELDS)
+        findings = _csv_read(directory/"findings.csv",FINDING_FIELDS)
+        if identity is not None:
+            for k in ("product_id","scope_id"):
+                if meta.get(k) and identity.get(k)!=meta[k]:
+                    issues.append(f"Discovery/workbook {k} mismatch or missing")
+                elif not meta.get(k):
+                    limitations.append(f"Discovery {k} not verified")
+        def unique(rows,key,pattern):
+            out={}
+            for r in rows:
+                rid=r[key]
+                if not re.fullmatch(pattern,rid) or rid in out:
+                    issues.append(f"Invalid or duplicate {key}: {rid}")
+                else:
+                    out[rid]=r
+            return out
+        pmap=unique(photos,"Photo ID",r"P\d{4,}")
+        smap=unique(surfaces,"Surface ID",r"S\d{3,}")
+        hmap=unique(paths,"Path ID",r"H\d{3,}")
+        fmap=unique(findings,"Finding ID",r"F\d{3,}")
+        no_photo=meta["no_photo"]
+        root=Path(photo_root).resolve() if photo_root else None
+        if no_photo:
+            if photos or root or not str(meta.get("reason") or "").strip():
+                issues.append("No-photo mode requires explicit reason, zero photos and no photo root")
+            limitations.append("No photo evidence")
+        elif not root:
+            issues.append("Provide original --photo-root")
+        else:
+            actual={p.relative_to(root).as_posix():p for p in _photo_files(root)}
+            listed=[r["Path"] for r in photos]
+            if not actual or len(listed)!=len(set(listed)) or set(listed)!=set(actual):
+                issues.append("Photo inventory incomplete, duplicate or changed; all originals must be indexed")
+            for r in photos:
+                p=actual.get(r["Path"])
+                if p is None:
+                    continue
+                from PIL import Image
+                with Image.open(p) as im:
+                    if (str(im.width),str(im.height))!=(r["Width"],r["Height"]) or _digest(p)!=r["SHA256"]:
+                        issues.append(f"{r['Photo ID']}: original dimensions/hash changed")
+        detail=set()
+        for r in photos:
+            pid=r["Photo ID"]; status=r["Status"]
+            if status not in ("overview-reviewed","detail-reviewed","excluded","unreadable"):
+                issues.append(f"{pid}: photo not triaged")
+            elif status in ("overview-reviewed","detail-reviewed"):
+                if not r["Record IDs"] or not r["View"]:
+                    issues.append(f"{pid}: missing part/assembly group or view")
+                if status=="detail-reviewed":detail.add(pid)
+            else:
+                if not r["Reason"]:issues.append(f"{pid}: exclusion/unreadable reason required")
+                limitations.append(f"{pid}: {status}")
+        def refs(text, mapping, label, require_detail=False):
+            ids=_ids(text)
+            for k in ids:
+                if k not in mapping or (require_detail and k not in detail):
+                    issues.append(f"{label}: unresolved or not detail-reviewed reference {k}")
+            return ids
+        required_classes={c for c,_ in SURFACE_CLASSES}
+        if no_photo:
+            if len(surfaces)!=1 or surfaces[0]["判读结论"]!="缺图" or surfaces[0]["接口面"]!="全部接口面":
+                issues.append("No-photo mode requires the single missing-photo surface row")
+        elif {r["接口面"] for r in surfaces}!=required_classes:
+            issues.append("All interface classes must be addressed (additional instances share class); no silent omission")
+        positive=set()
+        for r in surfaces:
+            sid=r["Surface ID"]; v=r["判读结论"]
+            if v in ("缺图","不适用"):
+                if not r["备注"]:issues.append(f"{sid}: missing reason for {v}")
+                if v=="缺图":limitations.append(f"{sid}: missing view")
+                continue
+            if v not in ("有特征","无特征","无法判定"):
+                issues.append(f"{sid}: interface not reviewed")
+                continue
+            pid=r["Photo ID"]
+            if pid not in detail or not r["Record IDs"] or not r["面向对象"]:
+                issues.append(f"{sid}: detail-reviewed photo, object and interface required")
+            else:
+                p=pmap[pid]
+                try:
+                    _box(r["裁切框_原生像素"],int(p["Width"]),int(p["Height"]))
+                except (ValueError,TypeError):
+                    issues.append(f"{sid}: invalid native crop")
+                if r["照片文件"] and r["照片文件"]!=p["Path"]:
+                    issues.append(f"{sid}: photo path does not match Photo ID")
+            if v=="有特征":
+                positive.add(sid)
+                if not all(r[k] for k in ("特征形态","功能假设","区分依据_缺什么")):
+                    issues.append(f"{sid}: feature requires shape, candidate function and discrimination evidence")
+            if v=="无法判定":
+                if not r["备注"]:issues.append(f"{sid}: ambiguity reason required")
+                limitations.append(f"{sid}: ambiguous surface")
+        if set(r["Domain"] for r in paths)!=set(DOMAINS):
+            issues.append("All four path domains must be addressed")
+        for r in paths:
+            hid=r["Path ID"]; st=r["Status"]
+            if st not in ("observed","candidate","unknown","not-applicable"):
+                issues.append(f"{hid}: missing path assessment")
+            if st=="not-applicable":
+                if not r["Missing or validation"]:issues.append(f"{hid}: not-applicable reason required")
+                continue
+            refs(r["Photo IDs"],pmap,hid,True)
+            if not all(r[k] for k in ("Nodes and interfaces","Evidence","Alternative","Missing or validation")):
+                issues.append(f"{hid}: path nodes/interfaces, evidence, alternatives and validation required")
+            if st in ("candidate","unknown"):limitations.append(f"{hid}: {st}")
+        if {r["Level"] for r in findings}!=set(LEVELS):
+            issues.append("All three discovery levels must be assessed")
+        mapped_surfaces=set()
+        linked=0
+        for r in findings:
+            fid=r["Finding ID"]; st=r["Status"]
+            if st not in ("finding","candidate","no-finding","not-applicable"):
+                issues.append(f"{fid}: discovery assessment incomplete")
+                continue
+            pids=refs(r["Photo IDs"],pmap,fid,True)
+            sids=refs(r["Surface IDs"],smap,fid)
+            hids=refs(r["Path IDs"],hmap,fid)
+            mapped_surfaces.update(sids)
+            if st in ("no-finding","not-applicable"):
+                if not r["Reason"] or (st=="no-finding" and not r["Evidence"]):
+                    issues.append(f"{fid}: explain negative assessment with evidence")
+                continue
+            if r["Priority"] not in ("high","normal") or r["Confidence"] not in ("high","medium","low"):
+                issues.append(f"{fid}: explicit priority/confidence required")
+            fields=("Record IDs","Observation","Interface","Evidence","Problem","Mechanism","Alternative","Benefit","Trade-off","Verification")
+            if not all(r[k] for k in fields):
+                issues.append(f"{fid}: incomplete observation-to-mechanism chain")
+            if r["Level"]=="architecture" and not hids:
+                issues.append(f"{fid}: architecture finding must link a function path")
+            if r["Level"]=="feature" and not any(s in positive for s in sids):
+                if st=="finding":
+                    issues.append(f"{fid}: confirmed visual feature must link an observed surface")
+                elif not r["Reason"]:
+                    issues.append(f"{fid}: unresolved feature candidate requires explanation")
+            if st=="candidate":limitations.append(f"{fid}: mechanism/feature candidate")
+            targets=_ids(r["Report Rows"])
+            if not targets and (r["Priority"]=="high" or st=="finding" or not r["Reason"]):
+                issues.append(f"{fid}: high-value/observed finding requires four-table row mapping")
+            if targets and report_rows is not None:
+                for target in targets:
+                    if target not in report_rows or not re.search(r"(?<![A-Za-z0-9])"+re.escape(fid)+r"(?![A-Za-z0-9])",report_rows[target]):
+                        issues.append(f"{fid}: report row {target} missing or not explicitly linked")
+            if targets:linked+=1
+        for sid in sorted(positive-mapped_surfaces):
+            issues.append(f"{sid}: observed feature not assessed in finding ledger")
+        stats={"photos":len(photos),"detail_reviewed":len(detail),"surfaces":len(surfaces),"paths":len(paths),"finding_records":len(findings),"linked_findings":linked,"limitations":limitations}
+    except (OSError,ValueError,TypeError,KeyError,ImportError) as exc:
+        issues.append(f"Discovery input invalid: {exc}")
+    return issues,stats
+
+
+def cmd_discovery_check(args):
+    issues,stats=validate_discovery(args.discovery,args.photo_root)
+    print(json.dumps({"ok":not issues,"issues":issues,"stats":stats},ensure_ascii=False,indent=2))
+    return 1 if issues else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="表面特征发现台账（先于四表执行）")
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_index=sub.add_parser("index",help="Index all local photos and create discovery ledgers")
+    source=p_index.add_mutually_exclusive_group(required=True)
+    source.add_argument("--photos")
+    source.add_argument("--no-photo",action="store_true")
+    p_index.add_argument("--out-dir",required=True)
+    p_index.add_argument("--reason",default="")
+    p_index.add_argument("--product-id",default="")
+    p_index.add_argument("--scope-id",default="")
+    p_index.set_defaults(func=cmd_index)
+
+    p_crop=sub.add_parser("crop",help="Extract a native-resolution evidence region")
+    p_crop.add_argument("--discovery",required=True)
+    p_crop.add_argument("--photo-root",required=True)
+    p_crop.add_argument("--photo-id",required=True)
+    p_crop.add_argument("--box",required=True)
+    p_crop.set_defaults(func=cmd_crop)
+
+    p_discovery=sub.add_parser("discovery-check",help="Validate complete discovery process before writing tables")
+    p_discovery.add_argument("--discovery",required=True)
+    p_discovery.add_argument("--photo-root")
+    p_discovery.set_defaults(func=cmd_discovery_check)
 
     p_init = sub.add_parser("init", help="生成空白台账")
     p_init.add_argument("--out", default="surface-ledger.csv")
