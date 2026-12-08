@@ -91,8 +91,11 @@ class DiscoveryTests(unittest.TestCase):
         wb=Workbook(); ws=wb.active;ws.title="0-Scope"
         ws.append(["Product ID: SYN"]);ws.append(["Scope ID: fixture"]);ws.append(["Finding Discovery: COMPLETED; 13 indexed, 1 detail review"])
         for name,rid in [("A-Mech","M01 F003"),("B-Material","MAT01"),("C-Cost","C01")]:
-            wb.create_sheet(name).append([rid,"separate rib｜直接可比: synthetic fixture｜〔模型先验，未核验〕","potential","trade-off","validation"])
-        wb.create_sheet("D-Process").append(["D01","fixture","seat","前置：无","check","test","synthetic"])
+            ws.append([rid.split()[0]+" 检索：synthetic fixture; test only; no real source"])
+            insight="Validate stiffness at specified load."
+            if rid=="C01": insight+="；成本口径：定性；缺口：fixture rate and alternative cost"
+            wb.create_sheet(name).append([rid,"separate rib｜指标：stiffness；本品：fixture；基准：unknown；边界：route only；可比性：不可比｜〔模型先验，未核验〕","本品：potential","本品：trade-off",insight])
+        wb.create_sheet("D-Process").append(["D01","fixture","seat","前置：无；依据：fixture geometry","check","misalignment；检查：gauge","〔工程推断：synthetic〕"])
         wb.create_sheet("E-Conclusion").append(["主要来自模型先验，未经核验"])
         p=self.root/"bench.xlsx";wb.save(p)
         cmd=[sys.executable,str(SCRIPTS/"benchmark_basis_check.py"),str(p),"--engineering-contract","--finding-contract","--discovery",str(self.disc),"--photo-root",str(self.photos),"--json"]

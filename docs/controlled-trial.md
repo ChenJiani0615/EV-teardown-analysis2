@@ -13,6 +13,7 @@
 ```powershell
 python tests/test_cli_identity.py
 python tests/test_finding_discovery.py
+python tests/test_system_benchmark.py
 python tools/build_benchmark_html.py --help
 ```
 
@@ -29,7 +30,7 @@ Product ID: <本次获准产品身份>
 Scope ID: <本次明确分析范围>
 ```
 
-2. 按 Skill 的 Finding Discovery 阶段索引原图、判读接口面、还原功能路径并填写三层发现台账。运行 discovery-check，写四表并执行 --finding-contract（带发现目录及原图目录；无图显式说明）。仅在本地保留证据；结构通过不代替工程复核。通过正式 CLI 生成两本工作簿；显示名称与身份字段独立：
+2. 按 Skill 的 Finding Discovery 阶段索引原图、判读接口面、还原功能路径并填写三层发现台账。运行 discovery-check；联合交付时先生成并重算 Should-Cost，再撰写 C 表。四表完成后执行 --engineering-contract --finding-contract（带发现目录及原图目录；无图显式说明），量化 C 行附 --should-cost 指向同范围已重算工作簿。仅在本地保留证据；结构通过不代替工程复核。通过正式 CLI 生成两本工作簿；显示名称与身份字段独立：
 
 ```powershell
 python tools/export_report.py <approved-benchmark.md> --xlsx <approved-benchmark.xlsx> --alias-names
