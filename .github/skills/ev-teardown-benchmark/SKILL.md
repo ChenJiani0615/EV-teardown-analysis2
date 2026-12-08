@@ -75,7 +75,7 @@ python tools/export_report.py <四表.md> --xlsx <四表.xlsx> --alias-names
 python tools/export_report.py <四表.md> --append-to <should-cost.xlsx> --sheet-prefix 8-Bench- --alias-names
 ```
 
-交付前用 Excel 打开回算一遍：页签齐全、无 `#REF!`/`#VALUE!`、列宽未把内容压成 `####`。
+交付前用 Excel 打开回算一遍：页签齐全、无 `#REF!`/`#VALUE!`、列宽未把内容压成 `####`。Excel 样式由生成器统一控制，不让 Agent 手工改公式、列顺序或页签。A/B/C/D 表每格优先用简短完整句，先结论再原因与条件，题目、正文和证据可用 `<br>` 分行；保留现有编号、比较字段、来源标签及 C 表成本引用。避免重复叙述、长串缩写和将原始证据全文塞入单元格；重要事实与缺口保留，长证据明示本地引用，完整内容保留在 MD 或证据台账。
 
 ## Should-Cost
 

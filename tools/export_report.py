@@ -19,6 +19,7 @@ import math
 import re
 from pathlib import Path
 from report_paths import report_path, preserve_report_source
+from workbook_style import format_benchmark
 
 try:
     from docx import Document
@@ -99,6 +100,11 @@ def plain(text: str) -> str:
     text = text.replace("<br>", " / ")
     text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
     return text.replace("`", "")
+
+
+def excel_text(text: str) -> str:
+    # Preserve authored line breaks in table cells instead of replacing them with slashes.
+    return plain(re.sub(r'<br\s*/?>', '\n', text, flags=re.I))
 
 
 def add_runs(paragraph, text: str, size: float | None = None, bold: bool = False,
@@ -253,6 +259,7 @@ def write_xlsx(blocks: list[tuple], path: Path, *, append_to: Path | None = None
             ws.column_dimensions[get_column_letter(idx)].width = width
 
         row = 1
+        table_ranges = []
         for block in sheet_blocks:
             kind = block[0]
             if kind == "h":
@@ -287,10 +294,11 @@ def write_xlsx(blocks: list[tuple], path: Path, *, append_to: Path | None = None
                 row += 1
             elif kind == "table":
                 rows = block[1]
+                table_ranges.append((row, row+len(rows)-1, len(rows[0])))
                 for r_idx, cells in enumerate(rows):
                     is_header = r_idx == 0
                     for c_idx, value in enumerate(cells):
-                        cell = ws.cell(row=row, column=c_idx + 1, value=plain(value))
+                        cell = ws.cell(row=row, column=c_idx + 1, value=excel_text(value))
                         cell.border = BORDER
                         cell.alignment = Alignment(wrap_text=True, vertical="top" if not is_header else "center")
                         if is_header:
@@ -310,6 +318,7 @@ def write_xlsx(blocks: list[tuple], path: Path, *, append_to: Path | None = None
         ws.page_setup.fitToWidth = 1
         ws.page_setup.fitToHeight = 0
         ws.sheet_properties.pageSetUpPr.fitToPage = True
+        format_benchmark(ws,alias_sheet_name(name),table_ranges)
 
     wb.save(path)
 

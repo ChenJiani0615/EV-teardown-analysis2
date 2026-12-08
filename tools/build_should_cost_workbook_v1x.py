@@ -61,6 +61,7 @@ from openpyxl.utils import get_column_letter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from report_paths import report_path
+from workbook_style import format_should_cost
 from engineering_parameters import parameter_rows, material_adjustment, route_overrides, tooling_cost, homogeneous_set_price
 from catalog_v1x import load_catalog, match_price  # noqa: E402
 from domain_classify import (func_prefix_for, function_category, is_buy, name_subject,  # noqa: E402
@@ -1885,6 +1886,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     ws7.freeze_panes = "A4"
 
     out.parent.mkdir(parents=True, exist_ok=True)
+    format_should_cost(wb,bom_last=bom_last,process_last=proc_last)
     wb.calculation.fullCalcOnLoad = True
     wb.calculation.forceFullCalc = True
     wb.calculation.calcMode = "auto"
