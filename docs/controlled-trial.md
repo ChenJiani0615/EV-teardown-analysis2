@@ -14,6 +14,7 @@
 python tests/test_cli_identity.py
 python tests/test_finding_discovery.py
 python tests/test_system_benchmark.py
+python tests/test_excel_readability.py
 python tools/build_benchmark_html.py --help
 ```
 
@@ -52,3 +53,6 @@ python tools/build_benchmark_html.py --benchmark <approved-benchmark.xlsx> --sho
 记录公司模型是否自主补价、工程洞察是否具体可验证、Excel 是否正确重算/识别不完整、HTML 是否匹配源表与分析范围。错误按身份、数量/层级、估价、工序、缓存、展示等类别反馈。
 
 公开 Issue 只报告获准的测试状态、问题类别和代码 SHA。真实金额、件号、内部路径、原始资料和截图均留在获准环境。没有获准实际总成与模型入口时，实际试用状态必须写“未执行”，不能以合成测试代替真实公司模型验收。用户确认试用效果前不合并 main。
+
+### Excel 交付可读性
+两类工作簿共用样式模块 tools/workbook_style.py。Benchmark A/B/C/D 冻结实际表头及题目/步骤列、可筛选、11pt 正文及适度行高；Markdown `<br>` 转为 Excel 内换行。Should-Cost 默认打开 4-Summary，BOM/工序的辅助证据与校验列可折叠（默认展开），保留全部公式、字段、单元格位置及格式语义。遇到 Excel 409pt 行高限制会输出提醒，完整内容保留在单元格及获准本地源文件；不可为缩短文本丢弃证据或数值。更新后运行样式回归，最后在 Excel 中完成重算、保存与目视检查。

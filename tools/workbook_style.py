@@ -131,8 +131,10 @@ def _style_rows(ws,*,accent_columns=None,summary=False,merge_notes=False):
                     color="9C322F"
                 elif old_font.italic:color=MUTED
                 c.font=Font(name=FONT,size=points,bold=bool(old_font.bold),italic=bool(old_font.italic),color=color)
-                numeric=c.data_type=="f" or (isinstance(c.value,(int,float)) and not isinstance(c.value,bool))
+                numeric=(isinstance(c.value,(int,float)) and not isinstance(c.value,bool)) or (c.data_type=="f" and c.number_format!="General")
                 c.alignment=Alignment(horizontal="right" if numeric else "left",vertical="top",wrap_text=not numeric)
+                if c.data_type=="f" and not numeric and summary:
+                    max_lines=max(max_lines,2)
                 existing=rgb(c)
                 # Dense BOM and process sheets use subtle stripes. Existing status fills
                 # stay on the explicitly identified status/method cells (and value cells).
