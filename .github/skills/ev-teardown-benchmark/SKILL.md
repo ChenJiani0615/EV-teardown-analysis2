@@ -53,6 +53,8 @@ python .github/skills/ev-teardown-benchmark/scripts/surface_scan.py crop --disco
 python .github/skills/ev-teardown-benchmark/scripts/surface_scan.py discovery-check --discovery <发现目录> --photo-root <原图目录>
 ```
 
+**读图必须分批、落盘、自动推进（可断点恢复）**：index 仅在本次任务首次执行，续跑必须复用同一发现目录与 Photo ID，禁止重新 index 覆盖已保存结果。先逐页看现有 overview（每页 12 张缩略图），再按待复核原图队列每批最多 10 张，复杂图或工具压力大时缩至 3–5 张甚至逐张；单页 overview 是一个预览批次，不一次打开全部原图。每张成功判读后尽快保存，最迟每批完成前将实际 Status、Record IDs、View、Reason 及相关表面/路径/Finding 记录写回现有 CSV；以 photo-index.csv 为进度真源，overview 已看但须原图复核的行在 Reason 中保留 `DETAIL-PENDING: <理由>`，不得当作完成。保存后检查 CSV 可读、ID 未重复，记录本次已完成和剩余队列；同一执行会话仍有工具能力时直接继续下一批，不把批次边界当作用户确认点。单图失败先减小批次、尝试一次合规重读或原生裁切；仍无法访问，记录原因、保留未完成或确实不可读状态，继续其他图。遇上下文压缩、工具次数限制或会话中断，恢复后先读 discovery.json、photo-index.csv 与已有台账，核对 Product ID/Scope ID、照片路径和哈希，按未完成队列续读，不重做已完成的图片。无法继续调用工具时保存检查点并明确待处理项；不得声称后台自动恢复。详细操作见 finding-discovery.md 第 1.1 节。只有所有照片明确处理且关键原图复核队列清空（真实不可访问须披露 LIMITED），才进入最终跨图整合、discovery-check 与四表写作。
+
 index 后必须实际判读、填写台账，再运行 discovery-check；命令成功不等于照片已查看。无照片使用 `index --no-photo --reason <明确原因> --out-dir <发现目录>`（可同时传显式身份）；此时检查和后续门禁省略 --photo-root，仍需完成适用功能路径和三层分析。缺图、候选路线等限制写入 0-Scope。报告中每个高价值/观察到的 Finding 都必须对应实际编号行，使用 F001 等 Finding ID；不添加第五张分析表。台账及原图仅存获准本地环境。
 
 四表写完导出后运行门禁；新报告的 --finding-contract 同时启用四表工程分析契约。它检查本品评价主体、指标可比性、逐行检索记录、成本引用、工序前置与检查方式、模型先验披露和 Finding 追溯。联合交付时附 --should-cost reports/<产品>_ShouldCost.xlsx（已重算），只有四表时不传，C 表不能伪造数值。D 表顺序列用 `前置：无`、`前置：D01,D02` 或 `前置：未知；候选路线`。把本次被拆总成专属的车型、件号前缀写进一行一个 token 的文件，用 `--ref-sample` 防止本产品被写成比较基准；没有专属 token 时须人工核对该项：
