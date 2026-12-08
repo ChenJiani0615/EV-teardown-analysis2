@@ -61,6 +61,7 @@ from openpyxl.utils import get_column_letter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from report_paths import report_path
+from engineering_parameters import parameter_rows, material_adjustment, route_overrides, tooling_cost, homogeneous_set_price
 from catalog_v1x import load_catalog, match_price  # noqa: E402
 from domain_classify import (func_prefix_for, function_category, is_buy, name_subject,  # noqa: E402
                              route_for, route_strength)
@@ -399,6 +400,9 @@ def load_prices(path: Path | None, *, strict_m5: bool = False) -> dict[str, dict
                 "m5_model": (r.get("M5 Model") or "").strip(),
                 "m5_breakdown": (r.get("M5 Breakdown") or "").strip(),
                 "strict_m5": strict_m5,
+                "set_qty": _f(r.get("Pieces per Set")),
+                "set_homogeneous": (r.get("Identical Pieces per Set") or "").strip(),
+                "set_basis": (r.get("Set Composition Evidence") or "").strip(),
                 # P0-2 显式 Base（有明确推导的工程估价必须保留，不被 pick_base 覆盖）
                 "base": _f(r.get("Price Base (CNY)")),
             }
@@ -526,14 +530,15 @@ def mixed_species_reason(group: str, species: str) -> str:
 
 
 def material_cost(splits: dict, net_wt: float, group: str = "",
-                  species: str = "") -> tuple:
+                  species: str = "", params=None) -> tuple:
     """M2 材料成本（只算材料；加工由 3-ProcessCost 承担，绝不在此叠加）。"""
+    params = PV if params is None else params
     if splits and any(v > 0 for v in splits.values()):
         mat, used = 0.0, []
         for c, pid in SPLIT_PARAM.items():
             kg = splits.get(c, 0.0)
             if kg > 0:
-                mat += kg * PV[pid]
+                mat += kg * params[pid]
                 used.append(c.replace(" (kg)", ""))
         if mat > 0:
             return mat, "材料分层：" + "+".join(used)
@@ -543,8 +548,8 @@ def material_cost(splits: dict, net_wt: float, group: str = "",
         if bad:
             return None, bad
         pid = species_price_pid(group, species)
-        return (net_wt * PV[pid],
-                f"无分层，按净重 × 材料族单价 {pid} = {PV[pid]} 元/kg 粗估")
+        return (net_wt * params[pid],
+                f"无分层，按净重 × 材料族单价 {pid} = {params[pid]} 元/kg 粗估")
     return None, "无材料分层且无净重"
 
 
@@ -646,6 +651,7 @@ def evidence_candidate(ev, at, lf=None):
 
 def resolve_price(lf, at, ev, catalog):
     """Validate candidates once, then select M1 > M2 > M3/M4 > reasoned M5 > proxy M5."""
+    ev = homogeneous_set_price(ev) if ev else None
     supplied = evidence_candidate(ev, at, lf)
     if supplied and supplied["method"] == "M1":
         return supplied
@@ -668,6 +674,7 @@ def resolve_price(lf, at, ev, catalog):
 
 
 def _resolve_default(lf, at, catalog):
+    params = at.get("_parameters", PV)
     # ---- M2 材料影子（仅自制候选；材料成本 ≠ 交付价 → complete=False）
     # ★ 硬闸门：没有名字/型号时 is_buy("") 恒为 False，会把**每一行**都当成自制件，
     #   于是 PCB 被按塑料价 25 元/kg 算成 0.58 元（EX90 真实清单上发生过）。
@@ -690,14 +697,15 @@ def _resolve_default(lf, at, catalog):
     if (not is_buy(lf["name"]) and not is_ee
             and (claims_make or at.get("bottomup"))):
         mat, why = material_cost(at.get("splits", {}), lf["net_weight"],
-                                 lf.get("group", ""), lf.get("species", ""))
+                                 lf.get("group", ""), lf.get("species", ""), params=params)
         if mat:
-            return {"method": "M2", "low": mat * PV["MAT_PRICE_LOW_RATIO"],
-                    "high": mat * PV["MAT_PRICE_HIGH_RATIO"],
+            pa=at.get("attrs", {})
+            mat, loss_basis = material_adjustment(mat,pa)
+            return {"method": "M2", "low": mat * params["MAT_PRICE_LOW_RATIO"],
+                    "high": mat * params["MAT_PRICE_HIGH_RATIO"],
                     "base": mat, "complete": False,
-                    "basis": (f"[假设] 材料单价不确定区间 {PV['MAT_PRICE_LOW_RATIO']}–"
-                              f"{PV['MAT_PRICE_HIGH_RATIO']}×；{why}；本行为材料净耗成本，"
-                              "未含工艺损耗；加工见 3-ProcessCost"),
+                    "basis": (f"[假设] 材料单价不确定区间 {params['MAT_PRICE_LOW_RATIO']}–"
+                              f"{params['MAT_PRICE_HIGH_RATIO']}×；{why}；{loss_basis}；加工见 3-ProcessCost"),
                     "ev": "材料分层 / 净重", "date": "", "deliv": "本厂", "purch_qty": "",
                     "tooling": "?", "tier": "", "fit": "材料", "reason": ""}
 
@@ -840,12 +848,14 @@ def block(ws, start: int, title: str, rows: list[tuple],
 def build(leaves: list[dict], out: Path, *, product: str = "Product",
           attrs: dict | None = None, prices: dict | None = None,
           catalog: dict | None = None, opps: list[dict] | None = None,
-          src_names: dict | None = None, func_prefix: str | None = None) -> dict:
+          src_names: dict | None = None, func_prefix: str | None = None, parameters=None) -> dict:
     attrs = attrs or {}
     prices = prices or {}
     catalog = catalog if catalog is not None else load_catalog()
     sn = src_names or {}
     prefix = func_prefix_for(product, func_prefix)
+    active_parameters=parameter_rows(PARAMS,parameters)
+    run_params={p[0]:p[2] for p in active_parameters}
 
     wb = Workbook()
     wb.properties.identifier = sn.get("product_id")
@@ -865,7 +875,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
                  [18, 40, 14, 10, 12, 80])
     ref: dict[str, str] = {}
     r = 5
-    for pid, lab, val, unit, st, nte in PARAMS:
+    for pid, lab, val, unit, st, nte in active_parameters:
         write_body(ws1, r, [pid, lab, val, unit, st, nte], st)
         ws1.cell(row=r, column=3).number_format = (
             RATIO if isinstance(val, float) and abs(val) < 2 else '#,##0.####')
@@ -948,7 +958,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         return records.get(lf["part"], {})
     r = 5
     for lf in leaves:
-        at = input_record(attrs, lf)
+        at = dict(input_record(attrs, lf), _parameters=run_params)
         func, cat = function_category(lf["name"], lf["species"], prefix)
         gp = resolve_price(lf, at, input_record(prices, lf), catalog)
         priced = valid_interval(gp["low"], gp["base"], gp["high"]) and math.isfinite(lf["qty"]) and lf["qty"] > 0
@@ -1813,7 +1823,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
          "补原始件号、每总成数量及父子数量口径", ""),
         ("VA 方法层级",
          f"VA = L0（有工序行的件）+ L2（k 覆盖未建工序的 MAT）混合口径；"
-         f"k = {PV['K_VA_LOW']:.3f} / {PV['K_VA_BASE']:.3f} / {PV['K_VA_HIGH']:.3f}",
+         f"k = {run_params['K_VA_LOW']:.3f} / {run_params['K_VA_BASE']:.3f} / {run_params['K_VA_HIGH']:.3f}",
          "3-ProcessCost 方法层级列", "Estimated", "中", "VA",
          "缺什么：供应商 SMT 单点成本、产量、人工工作量（HCi）", ""),
         ("PDC 覆盖", f"{len(routed_parts)} 个件建了 L0 工序；"
@@ -1879,6 +1889,7 @@ def main() -> int:
     ap.add_argument("--strict-m5", action="store_true", help="New analysis: require task-local model, explicit base, purchasing quantity and reconciled parameter breakdown for supplied M5")
     ap.add_argument("--opps", help="降本机会 CSV（可选）")
     ap.add_argument("--catalog", help="价格目录 CSV（默认 v1x 目录）")
+    ap.add_argument("--parameters", help="获准本地工程参数覆盖 CSV；不改永久默认值")
     ap.add_argument("--product", default="Product", help="显示名称，不作为已核验产品身份")
     ap.add_argument("--product-id", default=None, help="与 Benchmark 0-Scope 相同的显式 Product ID")
     ap.add_argument("--scope-id", default=None, help="与 Benchmark 0-Scope 相同的显式 Scope ID")
@@ -1901,7 +1912,7 @@ def main() -> int:
         catalog=catalog,
         opps=load_opps(Path(a.opps) if a.opps else None),
         src_names={"leaves": Path(a.bom).name, "product_id": a.product_id, "scope_id": a.scope_id},
-        func_prefix=a.function_prefix,
+        func_prefix=a.function_prefix, parameters=a.parameters,
     )
     print("OK", info)
     print("NEXT REQUIRED: recalculate all formulas in local Excel (CalculateFullRebuild or full recalculation), save, then run HTML; openpyxl does not write formula caches.")
