@@ -32,10 +32,10 @@ Scope ID: <本次明确分析范围>
 
 ```powershell
 python tools/export_report.py <approved-benchmark.md> --xlsx <approved-benchmark.xlsx> --alias-names
-python tools/build_should_cost_workbook_v1x.py --bom <approved-bom.csv> --attrs <approved-attrs.csv> --prices <approved-prices.csv> --product <display-name> --product-id <same-product-id> --scope-id <same-scope-id> --out <approved-cost.xlsx>
+python tools/build_should_cost_workbook_v1x.py --bom <approved-bom.csv> --attrs <approved-attrs.csv> --prices <approved-prices.csv> --product <display-name> --product-id <same-product-id> --scope-id <same-scope-id> --strict-m5 --out <approved-cost.xlsx>
 ```
 
-3. 观察公司模型是否主动识别缺价/弱匹配/高影响项，查询本地目录，再按获准的公开非敏感规格取证或给有推导的任务级 M5，回填并重跑。不能把常规补价全部交回用户，也不能把单次估算写入永久价格目录。工程师核查四表的机制、目标适配、代价、证据与验证条件；结构门禁不能代替这项复核。
+3. 新任务 M5 使用 --strict-m5 和结构化 M5 Model / M5 Breakdown；完整拆解不设置比例预留，遗漏物料有证据才另列。观察公司模型是否主动识别缺价/弱匹配/高影响项，查询本地目录，再按获准的公开非敏感规格取证或给有推导的任务级 M5，回填并重跑。不能把常规补价全部交回用户，也不能把单次估算写入永久价格目录。工程师核查四表的机制、目标适配、代价、证据与验证条件；结构门禁不能代替这项复核。
 4. 用本地 Excel 完整重算并保存。检查选定的 L0 工序逐行有效、BOM 与工序贡献边界一致、VA/PPC 三场景和缺价状态。缺必要节拍/费率/上游累计须是工序未完成，不能吞成零或自动改走 L2。BOM 单价失效时，对应已生成工序不再贡献 PDC。
 5. 用已保存的 Excel 生成离线报告：
 
