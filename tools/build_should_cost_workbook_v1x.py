@@ -47,6 +47,7 @@
 from __future__ import annotations
 
 import math
+import json
 import argparse
 import csv
 import re
@@ -368,7 +369,7 @@ def load_attrs(path: Path | None) -> dict[str, dict]:
     return out
 
 
-def load_prices(path: Path | None) -> dict[str, dict]:
+def load_prices(path: Path | None, *, strict_m5: bool = False) -> dict[str, dict]:
     """Load task-local evidence; evidence_candidate validates method and boundary."""
     if not path or not path.exists():
         return {}
@@ -393,6 +394,9 @@ def load_prices(path: Path | None) -> dict[str, dict]:
                 "price_class": (r.get("Price Class") or "").strip(),
                 "price_type": (r.get("Price Type") or "").strip(),
                 "price_status": (r.get("Price Status") or "").strip(),
+                "m5_model": (r.get("M5 Model") or "").strip(),
+                "m5_breakdown": (r.get("M5 Breakdown") or "").strip(),
+                "strict_m5": strict_m5,
                 # P0-2 显式 Base（有明确推导的工程估价必须保留，不被 pick_base 覆盖）
                 "base": _f(r.get("Price Base (CNY)")),
             }
@@ -561,7 +565,41 @@ def valid_interval(low, base, high):
     return all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0 for v in (low, base, high)) and low <= base <= high
 
 
-def evidence_candidate(ev, at):
+M5_MODELS = {"cold_plate", "metal", "plastic", "fastener", "bare_pcb", "pcba",
+             "semiconductor", "magnetics", "connector", "tim", "other"}
+
+
+def m5_breakdown_valid(ev, low, base, high, lf=None):
+    """Validate arithmetic and structured provenance, not engineering truth."""
+    model = str(ev.get("m5_model") or "").strip().lower()
+    raw = ev.get("m5_breakdown")
+    if not model or model not in M5_MODELS or not raw or not ev.get("purch_qty"):
+        return False
+    if lf:
+        head, _ = name_subject(lf.get("name") or "")
+        if any(x in head for x in ("cold plate", "cooling plate", "coldplate", "coolingplate", "冷板", "水冷板")) and model != "cold_plate":
+            return False
+    try:
+        rows = json.loads(raw) if isinstance(raw, str) else raw
+        if not isinstance(rows, list) or not rows or not all(isinstance(r, dict) for r in rows):
+            return False
+        categories = set()
+        for row in rows:
+            if not all(isinstance(row.get(k), str) and row[k].strip() for k in ("category", "name", "source", "calculation")):
+                return False
+            values = [row.get(k) for k in ("low", "base", "high")]
+            if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0 for v in values) or not values[0] <= values[1] <= values[2]:
+                return False
+            categories.add(row["category"].strip().lower())
+        if model == "cold_plate" and not {"material", "forming", "inspection"}.issubset(categories):
+            return False
+        totals = [sum(r[k] for r in rows) for k in ("low", "base", "high")]
+        return all(math.isclose(x, y, rel_tol=1e-8, abs_tol=1e-6) for x,y in zip(totals, (low,base,high)))
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return False
+
+
+def evidence_candidate(ev, at, lf=None):
     if not ev:
         return None
     lo, hi = ev.get("low"), ev.get("high")
@@ -592,18 +630,26 @@ def evidence_candidate(ev, at):
         method = "M5"
     else:
         return None
+    structured = False
+    if method == "M5":
+        structured = m5_breakdown_valid(ev, lo, base, hi, lf)
+        if (ev.get("strict_m5") or ev.get("m5_model") or ev.get("m5_breakdown")) and (not structured or ev.get("base") is None):
+            return None
+    detail = ("；M5 model=" + str(ev.get("m5_model")) + "；breakdown=" + json.dumps(json.loads(ev["m5_breakdown"]) if isinstance(ev["m5_breakdown"],str) else ev["m5_breakdown"], ensure_ascii=False) if structured else "；旧输入：未核验结构化参数" if method == "M5" else "")
     return dict(method=method, low=lo, base=base, high=hi, complete=True,
-                basis=("[规划暂估，非采购报价] " if method == "M5" else "") + ev["basis"],
+                basis=("[规划暂估，非采购报价] " if method == "M5" else "") + ev["basis"] + detail,
                 ev="取证价表", date=ev["date"], deliv=ev["deliv"], purch_qty=ev.get("purch_qty", ""),
                 tooling=ev.get("tooling", "?"), tier="", fit=method + "·证据输入", reason="")
 
 
 def resolve_price(lf, at, ev, catalog):
     """Validate candidates once, then select M1 > M2 > M3/M4 > reasoned M5 > proxy M5."""
-    supplied = evidence_candidate(ev, at)
+    supplied = evidence_candidate(ev, at, lf)
     if supplied and supplied["method"] == "M1":
         return supplied
     default = _resolve_default(lf, at, catalog)
+    if ev and not supplied:
+        default["basis"] += "；本次输入估价未通过证据/结构化推导检查，不得冒充有效报价"
     if valid_interval(default.get("low"), default.get("base"), default.get("high")):
         if default["method"] in ("M2", "M3", "M4"):
             rank = {"M1":0,"M2":1,"M3":2,"M4":3,"M5":4}
@@ -1827,7 +1873,8 @@ def main() -> int:
     ap.add_argument("--bom", required=True, help="叶件清单 CSV")
     ap.add_argument("--out", required=True, help="输出 xlsx")
     ap.add_argument("--attrs", help="属性表 CSV（九类材料分层 / 采购对象，可选）")
-    ap.add_argument("--prices", help="取证价 CSV（可选，M1）")
+    ap.add_argument("--prices", help="取证/工程估价 CSV（M1/M3/M5）")
+    ap.add_argument("--strict-m5", action="store_true", help="New analysis: require task-local model, explicit base, purchasing quantity and reconciled parameter breakdown for supplied M5")
     ap.add_argument("--opps", help="降本机会 CSV（可选）")
     ap.add_argument("--catalog", help="价格目录 CSV（默认 v1x 目录）")
     ap.add_argument("--product", default="Product", help="显示名称，不作为已核验产品身份")
@@ -1848,7 +1895,7 @@ def main() -> int:
     info = build(
         leaves, Path(a.out), product=a.product,
         attrs=load_attrs(Path(a.attrs) if a.attrs else None),
-        prices=load_prices(Path(a.prices) if a.prices else None),
+        prices=load_prices(Path(a.prices) if a.prices else None, strict_m5=a.strict_m5),
         catalog=catalog,
         opps=load_opps(Path(a.opps) if a.opps else None),
         src_names={"leaves": Path(a.bom).name, "product_id": a.product_id, "scope_id": a.scope_id},

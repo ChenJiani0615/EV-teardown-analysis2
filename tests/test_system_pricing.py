@@ -17,6 +17,18 @@ class PricingTests(unittest.TestCase):
         lf=dict(self.lf,name='PCB, Cover',group='EE',species='FR4')
         self.assertNotEqual(g.resolve_price(lf,{'object':'自制件','splits':{'STEEL (kg)':.1}},None,self.cat)['method'],'M2')
 
+    def test_strict_m5_breakdown_and_cold_plate(self):
+        lf=dict(self.lf,name='Cold plate, controller',species='Copper',group='Metal')
+        ev=dict(self.ev,strict_m5=True,purch_qty='synthetic 1000 units',m5_model='cold_plate')
+        self.assertIsNone(g.resolve_price(lf,{},ev,self.cat)['base'])
+        rows=[dict(category=k,name=k,low=a,base=b,high=c,source='synthetic scenario, not quote',calculation='explicit synthetic unit cost')
+              for k,a,b,c in [('material',4,6,9),('forming',3,5,8),('inspection',1,2,3)]]
+        ev['m5_breakdown']=rows
+        self.assertEqual(g.resolve_price(lf,{},ev,self.cat)['base'],13)
+        self.assertIsNone(g.resolve_price(lf,{},dict(ev,m5_model='metal'),self.cat)['base'])
+        self.assertIsNone(g.resolve_price(lf,{},dict(ev,base=14),self.cat)['base'])
+        self.assertIsNone(g.resolve_price(lf,{},dict(ev,m5_breakdown=rows[:2]),self.cat)['base'])
+
     def test_preserve_model_base(self):
         p=g.resolve_price(self.lf,{},self.ev,self.cat)
         self.assertEqual((p['method'],p['base']),('M5',13))
