@@ -23,6 +23,18 @@ class IdentityTests(unittest.TestCase):
         rows[0]["Mass Evidence"]=""
         self.assertEqual(self.load(rows)[0]["mass_basis"],"unresolved fastener mass")
 
+    def test_normalized_checker_excludes_reference_fastener_weight(self):
+        import importlib.util
+        root=Path(__file__).resolve().parents[1]
+        spec=importlib.util.spec_from_file_location('part_table_check',root/'.github/skills/ev-teardown-benchmark/scripts/part_table_check.py')
+        check=importlib.util.module_from_spec(spec);spec.loader.exec_module(check)
+        body=dict(cs_part='A',record_id='A1',qty=4,part_weight=.1,total_weight=.4,part_weight_basis='per-unit',fastener_weight=.02,fastener_role='reference',mass_evidence='synthetic matching fastener row',material_group='Metal',material_species='Steel')
+        fast=dict(cs_part='S',record_id='S1',qty=4,part_weight=.005,total_weight=.02,part_weight_basis='per-unit',material_group='Metal',material_species='Steel')
+        result=check.analyze([body,fast])
+        self.assertAlmostEqual(result['total_mass_kg'],.42)
+        self.assertTrue(result['mass_basis_verified'])
+        self.assertFalse(check.analyze([dict(body,mass_evidence=''),fast])['mass_basis_verified'])
+
     def test_multilevel_qty_and_unknown_mass(self):
         fields = ['CS Part','Quantity','Quantity Basis','Parent Part No']
         rows = [dict(zip(fields, r)) for r in [('A','2','',''),('B','3','per parent','A'),('C','4','per parent','B')]]

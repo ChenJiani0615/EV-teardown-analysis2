@@ -122,7 +122,7 @@ PARAMS: list[tuple] = [
     ("K_VA_HIGH", "VA/MAT 比例 k（High）", 0.122, "-", "Estimated", ""),
     ("MOH_RATIO", "MOH/MAT", 0.012, "-", "Estimated",
      "★ 只用于把 VA 拆成 PDC 与 MOH，不得在 VA 之上再叠一层"),
-    # ---- 隐含件比例（Step 3）
+    # ---- Legacy disabled reserve parameters (schema compatibility only)
     ("S_CHEM", "停用：历史隐含件比例（兼容字段）", 0.0, "-", "Calculated", "完整拆解默认不补偿；有证据的遗漏物料单独列入 BOM"),
     ("S_CHEM_LOW", "停用：历史隐含件比例（兼容字段）", 0.0, "-", "Calculated", "完整拆解默认不补偿；有证据的遗漏物料单独列入 BOM"),
     ("S_CHEM_HIGH", "停用：历史隐含件比例（兼容字段）", 0.0, "-", "Calculated", "完整拆解默认不补偿；有证据的遗漏物料单独列入 BOM"),
@@ -870,10 +870,10 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         ref[pid] = f"'1-Assumptions'!$C${r}"
         r += 1
 
-    # 派生参数（隐含件定尺寸；用的是整列引用，2-BOM 建完后自动生效）
+    # Derived parameters; historical reserve sizing fields are compatibility-only.
     r += 1
     ws1.cell(row=r, column=1,
-             value="派生参数（隐含件定尺寸；只用于算预留尺寸，不直接进 MAT）").font = SEC_FONT
+             value="派生参数（含停用的历史预留兼容字段）").font = SEC_FONT
     write_header(ws1, r + 1, ["参数ID", "参数", "值", "单位", "状态", "来源/说明"],
                  [18, 40, 14, 10, 12, 80])
     dr = r + 2
@@ -883,9 +883,9 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     for pid, lab, unit, nte in (
         ("L_NON_HIDDEN", "非预留行计入金额合计 L", "CNY",
          "排除 Row Type = 预留 的行，避免循环引用"),
-        ("S_SUM", "隐含件比例合计 Σs（中点）", "-", "只用于定尺寸"),
-        ("T0", "隐含件定尺寸基数 T0 = L ÷ (1 − Σs)", "CNY",
-         "T0 只用于定尺寸，不直接进入 MAT"),
+        ("S_SUM", "历史隐含件比例合计（停用）", "-", "兼容字段，不影响成本"),
+        ("T0", "历史定尺寸基数 T0（停用）", "CNY",
+         "兼容字段，不影响成本"),
         ("L_TOTAL_KG", "汇总件质量合计（kg/台）", "kg",
          "净重 × Qty，只对 Row Type=汇总件求和（物理层级，独立于成本计入）；"
          "不用 Total Weight 字段（拆解表里语义不一致）"),
@@ -895,9 +895,9 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         if pid in ("L_NON_HIDDEN", "L_TOTAL_KG", "L_UNPRICED_KG"):
             formula = None                      # 回填
         elif pid == "S_SUM":
-            formula = f'={ref["S_CHEM"]}+{ref["S_FAST"]}'
+            formula = "=0"
         else:
-            formula = f'=IFERROR({ref["L_NON_HIDDEN"]}/(1-{ref["S_SUM"]}),"")'
+            formula = f'={ref["L_NON_HIDDEN"]}'
         write_body(ws1, dr, [pid, lab, formula, unit, "Calculated", nte], "Calculated")
         ws1.cell(row=dr, column=3).number_format = (
             KG if unit == "kg" else MONEY if unit == "CNY" else RATIO)
@@ -1034,12 +1034,10 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     # Disabled legacy reserve rows preserve downstream export compatibility only.
     # Evidence-backed missing items must be entered as physical BOM rows.
     phys_last = r - 1
-    phys_low = f"SUM('2-BOM'!${B['amt_low']}$5:${B['amt_low']}${phys_last})"
-    phys_high = f"SUM('2-BOM'!${B['amt_high']}$5:${B['amt_high']}${phys_last})"
     res_rows: list[int] = []
-    for key, s_mid, s_lo, s_hi, bucket in (
-        ("CHEM", "S_CHEM", "S_CHEM_LOW", "S_CHEM_HIGH", "MAT-Chem"),
-        ("FAST", "S_FAST", "S_FAST_LOW", "S_FAST_HIGH", "MAT-零部件"),
+    for key, bucket in (
+        ("CHEM", "MAT-Chem"),
+        ("FAST", "MAT-零部件"),
     ):
         lo_f = mid_f = hi_f = 0.0  # No percentage-based additions, even if legacy s is edited.
         values = [

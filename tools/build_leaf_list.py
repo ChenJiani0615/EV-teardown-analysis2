@@ -96,7 +96,8 @@ def main() -> int:
     hit = 0
     normalized = []
     unresolved_fw = 0
-    with args.out.open("w", newline="", encoding="utf-8-sig") as f:
+    pending = args.out.with_name(args.out.name + ".pending")
+    with pending.open("w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=OUT_FIELDS)
         w.writeheader()
         for r in leaves:
@@ -177,6 +178,7 @@ def main() -> int:
                 raise ValueError("ambiguous hierarchy path: " + rec["Source Path"])
             w.writerow(rec)
 
+    pending.replace(args.out)
     print(f"Scope reconciliation: input={len(rows)}, selected={len(sub)}, structural_nonleaf={len(sub)-len(leaves)}, output={len(leaves)}")
     known = [v for v in normalized if v is not None]
     print(f"Body-only mass subtotal={sum(known):.6f} kg; unknown mass rows={len(leaves)-len(known)}; unresolved FW rows={unresolved_fw}")

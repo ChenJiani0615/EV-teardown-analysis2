@@ -40,6 +40,12 @@ FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "thickness": ("thicknesst", "thickness", "壁厚", "厚度"),
     "part_type": ("parttype", "零件类型"),
     "interfaces": ("numberofinterface", "interfaces", "接口数"),
+    "record_id": ("recordid",),
+    "part_weight_basis": ("partweightbasis",),
+    "fastener_role": ("fastenerweightrole",),
+    "mass_evidence": ("massevidence",),
+    "mass_accounting": ("massaccounting",),
+    "quantity_basis": ("quantitybasis",),
 }
 
 REQUIRED = ("cs_part", "total_weight", "material_group", "material_species")
@@ -155,6 +161,8 @@ def read_rows(path: Path) -> list[dict[str, object]]:
 def analyze(rows: list[dict[str, object]]) -> dict[str, object]:
     parts: list[dict[str, object]] = []
     issues: list[dict[str, str]] = []
+    canonical = any(r.get("part_weight_basis") for r in rows)
+    mass_verified = True
 
     for index, row in enumerate(rows, start=1):
         part_id = str(row.get("cs_part") or f"row{index}").strip()
@@ -166,7 +174,26 @@ def analyze(rows: list[dict[str, object]]) -> dict[str, object]:
         missing = [k for k in REQUIRED if not str(row.get(k) or "").strip()]
 
         weight_source = "total"
-        if total_w is None:
+        basis = str(row.get("part_weight_basis") or "").lower()
+        if canonical:
+            raw_qty = to_num(row.get("qty"))
+            role = str(row.get("fastener_role") or "").lower()
+            reference_fw = role == "reference" and bool(str(row.get("mass_evidence") or "").strip())
+            if basis in ("per-unit", "row-total") and part_w is not None and raw_qty is not None and raw_qty > 0:
+                expected = part_w * raw_qty if basis == "per-unit" else part_w
+                if total_w is not None and abs(expected-total_w) > .0015:
+                    issues.append({"part":part_id,"type":"重量不自洽","detail":"normalized body mass differs from stated row total"})
+                    mass_verified = False
+                total_w = expected
+                weight_source = "normalized body"
+            elif basis not in ("per-unit", "row-total") or raw_qty is None or raw_qty <= 0:
+                total_w = None
+                mass_verified = False
+                weight_source = "unknown"
+            if total_w is None or (fast_w and not reference_fw) or str(row.get("mass_accounting") or "").startswith("unresolved") or str(row.get("quantity_basis") or "").lower() in ("per parent","每父件","每上级总成"):
+                mass_verified = False
+                issues.append({"part":part_id,"type":"质量边界待核","detail":"unknown mass, quantity or fastener mapping; subtotal cannot certify closure"})
+        elif total_w is None:
             if part_w is None:
                 weight_source = "unknown"
             else:
@@ -232,7 +259,8 @@ def analyze(rows: list[dict[str, object]]) -> dict[str, object]:
     for part in parts:
         seen[str(part["cs_part"])] = seen.get(str(part["cs_part"]), 0) + 1
     for part_id, count in seen.items():
-        if count > 1:
+        ids=[str(r.get("record_id") or "") for r in rows if str(r.get("cs_part") or "").strip()==part_id]
+        if count > 1 and not (canonical and len(ids)==count and all(ids) and len(set(ids))==count):
             issues.append(
                 {"part": part_id, "type": "重复件号", "detail": f"出现 {count} 次，合计前需去重"}
             )
@@ -281,6 +309,12 @@ def analyze(rows: list[dict[str, object]]) -> dict[str, object]:
     # 判断"电能变换"槽时，若分立开关管已在"开关动作"槽，
     # 则该槽空缺不等于功能缺失，必须按"由分立器件承担"写法单列。
     pieces_by_id = {p["cs_part"]: float(p.get("qty") or 1) for p in parts}
+    if canonical:
+        pieces_by_id = {}
+        for p in parts:
+            pieces_by_id[p["cs_part"]] = pieces_by_id.get(p["cs_part"],0) + float(p.get("qty") or 1)
+        for entry in slot_coverage:
+            entry["parts"] = list(dict.fromkeys(entry["parts"]))
     for entry in slot_coverage:
         entry["piece_count"] = round(
             sum(pieces_by_id.get(pid, 1.0) for pid in entry["parts"]), 2)
@@ -296,6 +330,7 @@ def analyze(rows: list[dict[str, object]]) -> dict[str, object]:
         "tim_evidence": {"parts": [p["cs_part"] for p in tim_hits], "mass_kg": tim_mass},
         "function_slots": slot_coverage,
         "integration_level": assess_architecture(parts),
+        **({"mass_basis_verified": mass_verified, "mass_scope":"body subtotal; fastener fields are reference only when evidenced"} if canonical else {}),
     }
 
 
@@ -634,7 +669,13 @@ def render(result: dict[str, object]) -> str:
         )
     lines.append("")
 
-    if result["fastener_mass_kg"]:
+    if "mass_basis_verified" in result:
+        lines.append("> 归一化本体质量小计；紧固件字段不得再加入实物总重。质量口径核查：" + ("字段级通过，仍需称重复核" if result["mass_basis_verified"] else "REVIEW，存在未核实质量/数量/紧固件边界"))
+        lines.append("")
+    if result["fastener_mass_kg"] and "mass_basis_verified" in result:
+        lines.append(f"原始 Fastener Weight 字段合计 {result['fastener_mass_kg']:.3f} kg（仅诊断，不加到本体小计）。")
+        lines.append("")
+    elif result["fastener_mass_kg"] and total:
         lines.append(
             f"紧固件重量合计 {result['fastener_mass_kg']:.3f} kg"
             f"（{result['fastener_mass_kg'] / total * 100:.1f}%）；不能据此推算螺钉数量。"
