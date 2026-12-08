@@ -239,18 +239,32 @@ def load_leaves(path: Path) -> list[dict]:
     with path.open(encoding="utf-8-sig", newline="") as f:
         for source_row, r in enumerate(csv.DictReader(f), start=2):
             raw_qty = _f(r.get("Quantity"))
-            qty = raw_qty if raw_qty is not None and raw_qty > 0 else 1.0
+            qty_valid = raw_qty is not None and math.isfinite(raw_qty) and raw_qty > 0
+            qty = raw_qty if qty_valid else 1.0
             raw_part = (r.get("CS Part") or "").strip()
             tw = _f(r.get("Total Weight (kg)"))
             pw = _f(r.get("Part Weight"))
-            if pw is None:
-                pw = tw / qty if tw is not None else None
+            fw = _f(r.get("Fastener Weight"))
+            if any(v is not None and (not math.isfinite(v) or v < 0) for v in (pw, tw, fw)):
+                raise ValueError("invalid BOM mass at row " + str(source_row))
+            basis = (r.get("Part Weight Basis") or "per-unit").strip().lower()
+            if basis not in ("per-unit", "row-total"):
+                raise ValueError("unknown Part Weight Basis at row " + str(source_row))
+            mass_basis = r.get("Mass Accounting") or "unknown"
+            if basis == "row-total" and pw is not None:
+                pw = pw / qty if qty_valid else None
+            if fw and ((r.get("Fastener Weight Role") or "").lower() != "reference" or not (r.get("Mass Evidence") or "").strip()):
+                mass_basis = "unresolved fastener mass"
+            if pw is None and tw is not None and not fw and qty_valid:
+                pw = tw / qty
+            if not qty_valid and pw is not None:
+                mass_basis = "unresolved quantity for mass"
             out.append({
                 "part": raw_part or f"UNIDENTIFIED-ROW-{source_row}",
                 "id_assumed": not bool(raw_part),
                 "name": (r.get("Name") or "").strip(),
                 "qty": qty,
-                "qty_assumed": raw_qty is None or raw_qty <= 0,
+                "qty_assumed": not qty_valid,
                 "qty_raw": r.get("Quantity"),
                 "qty_basis": (r.get("Quantity Basis") or r.get("Qty Basis") or "").strip(),
                 "net_weight": pw,
@@ -258,7 +272,9 @@ def load_leaves(path: Path) -> list[dict]:
                 "record_id": (r.get("Record ID") or raw_part or f"ROW-{source_row}").strip(),
                 "source_row": r.get("Source Row") or source_row,
                 "source_path": r.get("Source Path") or "",
-                "mass_basis": r.get("Mass Accounting") or "unknown",
+                "mass_basis": mass_basis,
+                "mass_evidence": r.get("Mass Evidence") or "",
+                "raw_mass_basis": r.get("Raw Part Weight Basis") or basis,
                 "record_role": r.get("Record Role") or "",
                 "parent_record": r.get("Parent Record ID") or "",
                 "group": (r.get("Material Group") or "").strip(),
@@ -904,7 +920,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
             lf.get("source_path") or (lf["record_id"] if lf["record_id"] != lf["part"] else hierarchy_path(lf)), lf["part"], lf["name"], "参考件" if parent_present else "汇总件", func, cat,
             "Make" if gp["method"] == "M2" else "Buy",
             "MAT-自制并入" if gp["method"] == "M2" else "MAT-零部件",
-            lf["qty"], round(lf["net_weight"], 4) if lf["net_weight"] else None,
+            lf["qty"], lf["net_weight"] if lf["net_weight"] is not None else None,
             "暂定 1（原数量缺失/≤0）" if lf.get("qty_assumed") else
             lf.get("qty_basis") or "清单 Quantity（每台待核）",
             (sn.get("leaves") or "叶件清单") + f"；source row={lf.get('source_row')}；record={lf.get('record_id')}" +
@@ -934,7 +950,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
                          f'ISNUMBER({B["qty"]}{r}),{B["qty"]}{r}>0),FALSE)')
         # Physical boundary is explicit: reference mass is unknown unless stated included.
         mass_status = ("included in parent" if parent_present and any(t in lf.get("mass_basis", "").lower() for t in ("含在父", "included in parent"))
-                       else "unknown" if parent_present or lf["net_weight"] is None else "independent")
+                       else "unknown" if parent_present or lf["net_weight"] is None or str(lf.get("mass_basis","")).startswith("unresolved") else "independent")
         mass_formula = f'=IF(AND({B["mass_status"]}{r}="independent",ISNUMBER({B["netwt"]}{r})),{B["netwt"]}{r}*{B["qty"]}{r},"")'
         values.extend([valid_formula, mass_formula, mass_status,
                        lf.get('record_id', lf['part']), lf.get('parent',''), lf.get('parent_record','')])

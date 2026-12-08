@@ -15,6 +15,14 @@ class IdentityTests(unittest.TestCase):
                 w = csv.DictWriter(f, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows)
             return load_leaves(p)
 
+    def test_explicit_row_mass_converted_once(self):
+        rows=[{"CS Part":"A","Quantity":"4","Part Weight":"0.4","Part Weight Basis":"row-total","Fastener Weight":"0.02","Fastener Weight Role":"reference","Mass Evidence":"synthetic: separate fastener position confirmed"}, {"CS Part":"S","Quantity":"4","Part Weight":"0.02","Part Weight Basis":"row-total","Fastener Weight":"","Fastener Weight Role":"","Mass Evidence":""}]
+        result=self.load(rows)
+        self.assertAlmostEqual(result[0]["net_weight"],.1)
+        self.assertAlmostEqual(sum(x["net_weight"]*x["qty"] for x in result),.42)
+        rows[0]["Mass Evidence"]=""
+        self.assertEqual(self.load(rows)[0]["mass_basis"],"unresolved fastener mass")
+
     def test_multilevel_qty_and_unknown_mass(self):
         fields = ['CS Part','Quantity','Quantity Basis','Parent Part No']
         rows = [dict(zip(fields, r)) for r in [('A','2','',''),('B','3','per parent','A'),('C','4','per parent','B')]]
