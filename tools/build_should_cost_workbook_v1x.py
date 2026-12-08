@@ -60,7 +60,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from report_paths import report_path
+from report_paths import report_path, require_new_output, save_workbook_atomic
 from workbook_style import format_should_cost
 from engineering_parameters import parameter_rows, material_adjustment, route_overrides, tooling_cost, homogeneous_set_price
 from catalog_v1x import load_catalog, match_price  # noqa: E402
@@ -249,11 +249,15 @@ def load_leaves(path: Path) -> list[dict]:
             qty_valid = raw_qty is not None and math.isfinite(raw_qty) and raw_qty > 0
             qty = raw_qty if qty_valid else 1.0
             raw_part = (r.get("CS Part") or "").strip()
-            tw = _f(r.get("Total Weight (kg)"))
-            pw = _f(r.get("Part Weight"))
-            fw = _f(r.get("Fastener Weight"))
-            if any(v is not None and (not math.isfinite(v) or v < 0) for v in (pw, tw, fw)):
-                raise ValueError("invalid BOM mass at row " + str(source_row))
+            def weight(key):
+                raw=(r.get(key) or "").strip()
+                if not raw or raw.lower() in ("unknown","n/a","na","未知","—","-"):
+                    return None
+                val=_f(raw)
+                if val is None or val<0:
+                    raise ValueError(f"invalid BOM mass at row {source_row}: {key}")
+                return val
+            tw,pw,fw=(weight(k) for k in ("Total Weight (kg)","Part Weight","Fastener Weight"))
             basis = (r.get("Part Weight Basis") or "per-unit").strip().lower()
             if basis not in ("per-unit", "row-total"):
                 raise ValueError("unknown Part Weight Basis at row " + str(source_row))
@@ -326,12 +330,30 @@ def load_leaves(path: Path) -> list[dict]:
             if len(candidates) != 1:
                 raise ValueError("ambiguous or missing parent for per-parent quantity: " + rid)
             parent = candidates[0]
-        return raw_quantities[rid] * effective_qty(parent, seen | {rid})
+        value=raw_quantities[rid] * effective_qty(parent, seen | {rid})
+        lf["qty_context_assumed"]=bool(parent["qty_assumed"] or parent.get("qty_context_assumed"))
+        return value
     quantities = {lf["record_id"]: effective_qty(lf, set()) for lf in out}
     for lf in out:
         lf["qty"] = quantities[lf["record_id"]]
+        if lf.get("qty_context_assumed"):
+            lf["mass_basis"]="unresolved parent quantity for mass"
 
     return out
+
+
+def parse_material_splits(row, record_id):
+    result = {}
+    for key in SPLIT_COLS:
+        raw = row.get(key)
+        if raw is None or not str(raw).strip():
+            result[key] = 0.0
+            continue
+        value = _f(str(raw))
+        if value is None or value < 0:
+            raise ValueError(f"{record_id}: invalid material split {key}; require finite nonnegative kg per piece")
+        result[key] = value
+    return result
 
 
 def load_attrs(path: Path | None) -> dict[str, dict]:
@@ -367,7 +389,7 @@ def load_attrs(path: Path | None) -> dict[str, dict]:
             out[part] = {
                 "object": (r.get("Procurement Object") or "").strip(),
                 "bottomup": (r.get("Bottom-up Model (Y/N)") or "").strip().upper() == "Y",
-                "splits": {c: (_f(r.get(c)) or 0.0) for c in SPLIT_COLS},
+                "splits": parse_material_splits(r, part),
                 "split_basis": (r.get("Material Split Basis") or "").strip(),
                 "notes": (r.get("Notes") or "").strip(),
                 "attrs": a,
@@ -536,7 +558,16 @@ def material_cost(splits: dict, net_wt: float, group: str = "",
                   species: str = "", params=None) -> tuple:
     """M2 材料成本（只算材料；加工由 3-ProcessCost 承担，绝不在此叠加）。"""
     params = PV if params is None else params
+    if splits and any(not isinstance(v, (int, float)) or isinstance(v, bool)
+                      or not math.isfinite(v) or v < 0 for v in splits.values()):
+        return None, "材料分层无效：必须为非负有限单件质量"
     if splits and any(v > 0 for v in splits.values()):
+        if any(k not in SPLIT_PARAM and v > 0 for k,v in splits.items()):
+            return None, "材料分层存在未映射的材料类别"
+        split_mass = sum(splits.values())
+        if net_wt is not None and (not math.isfinite(net_wt) or net_wt <= 0 or
+                                  abs(split_mass-net_wt) > max(1e-6, .01*net_wt)):
+            return None, f"材料分层未闭合：分层 {split_mass:g} kg vs 单件净重 {net_wt:g} kg；核实口径后再估 M2"
         mat, used = 0.0, []
         for c, pid in SPLIT_PARAM.items():
             kg = splits.get(c, 0.0)
@@ -544,7 +575,7 @@ def material_cost(splits: dict, net_wt: float, group: str = "",
                 mat += kg * params[pid]
                 used.append(c.replace(" (kg)", ""))
         if mat > 0:
-            return mat, "材料分层：" + "+".join(used)
+            return mat, "材料分层：" + "+".join(used) + ("；净重未知，质量闭合未核验" if net_wt is None else "；分层与净重在筛查公差内")
         return None, "材料分层为 0"
     if net_wt and net_wt > 0:
         bad = mixed_species_reason(group, species)
@@ -579,6 +610,27 @@ M5_MODELS = {"cold_plate", "metal", "plastic", "fastener", "bare_pcb", "pcba",
              "semiconductor", "magnetics", "connector", "tim", "other"}
 
 
+def expected_m5_model(name):
+    head, _ = name_subject(name or "")
+    if re.search(r"\b(?:cover|bracket|holder|clip|housing|shield|gasket|seal|adapter|support|frame|spacer)\b|盖板|支架|壳体|垫片|密封圈", head):
+        # A mechanical accessory is not classified as an electronic functional part.
+        return None
+    rules = [
+        ("cold_plate", r"cold[ -]?plate|cooling[ -]?plate|冷板|水冷板"),
+        ("pcba", r"\bpcba\b|printed circuit board assembly|电路板总成"),
+        ("bare_pcb", r"\bbare pcb\b|bare printed circuit board|裸板"),
+        ("connector", r"\b(?:connector|terminal|wire harness)\b|连接器|端子|线束"),
+        ("semiconductor", r"\b(?:mosfet|igbt|diode|semiconductor|power module|chip)\b|功率模块|半导体|芯片"),
+        ("magnetics", r"\b(?:inductor|choke|transformer)\b|电感|变压器"),
+        ("fastener", r"\b(?:screw|bolt|nut|washer|fastener)\b|螺钉|螺栓|螺母|紧固件"),
+        ("tim", r"\b(?:thermal interface material|thermal pad|thermal grease|tim|gap filler)\b|导热垫|导热脂|导热凝胶"),
+    ]
+    for model,pattern in rules:
+        if re.search(pattern,head):
+            return model
+    return None
+
+
 def m5_breakdown_valid(ev, low, base, high, lf=None):
     """Validate arithmetic and structured provenance, not engineering truth."""
     model = str(ev.get("m5_model") or "").strip().lower()
@@ -586,8 +638,8 @@ def m5_breakdown_valid(ev, low, base, high, lf=None):
     if not model or model not in M5_MODELS or not raw or not ev.get("purch_qty"):
         return False
     if lf:
-        head, _ = name_subject(lf.get("name") or "")
-        if any(x in head for x in ("cold plate", "cooling plate", "coldplate", "coolingplate", "冷板", "水冷板")) and model != "cold_plate":
+        expected = expected_m5_model(lf.get("name") or lf.get("species"))
+        if expected and model != expected:
             return False
     try:
         rows = json.loads(raw) if isinstance(raw, str) else raw
@@ -636,7 +688,7 @@ def evidence_candidate(ev, at, lf=None):
         method = "M1"
     elif ptype in ("comparable market price", "comparable market") and fit_pass:
         method = "M3"
-    elif ptype in ("parametric estimate", "unsupported assumption", "规划暂估", "工程估价") or fit_pass:
+    elif ptype in ("parametric estimate", "unsupported assumption", "规划暂估", "工程估价", "comparable market price", "comparable market"):
         method = "M5"
     else:
         return None
@@ -678,6 +730,7 @@ def resolve_price(lf, at, ev, catalog):
 
 def _resolve_default(lf, at, catalog):
     params = at.get("_parameters", PV)
+    material_issue = ""
     # ---- M2 材料影子（仅自制候选；材料成本 ≠ 交付价 → complete=False）
     # ★ 硬闸门：没有名字/型号时 is_buy("") 恒为 False，会把**每一行**都当成自制件，
     #   于是 PCB 被按塑料价 25 元/kg 算成 0.58 元（EX90 真实清单上发生过）。
@@ -711,6 +764,7 @@ def _resolve_default(lf, at, catalog):
                               f"{params['MAT_PRICE_HIGH_RATIO']}×；{why}；{loss_basis}；加工见 3-ProcessCost"),
                     "ev": "材料分层 / 净重", "date": "", "deliv": "本厂", "purch_qty": "",
                     "tooling": "?", "tier": "", "fit": "材料", "reason": ""}
+        material_issue = why
 
     # ---- 目录匹配（M3 / M4 / M5）
     # ★ 件名为空时回落到 species 首段：EX90 真实清单只有 Material Species 没有 Name，
@@ -723,7 +777,7 @@ def _resolve_default(lf, at, catalog):
     #   传空 dict → 子档 Required Attribute 全部"未知" → 全部退父档，分层信息白填）
     hit = match_price(head, lf["species"], at.get("attrs", {}) or {}, ctx, catalog)
     if hit:
-        basis = hit["basis"]
+        basis = hit["basis"] + ("；M2 未采用：" + material_issue if material_issue else "")
         fit = "子档命中" if hit["subtier"] else "父档命中"
         # ★ 父档本有子档、本件却落在父档 = 属性缺失（层数/铜厚/螺纹/引脚数未知）。
         #   这时用的是**通用档**价，属假设，Basis 必须以 `[假设]` 开头，
@@ -772,6 +826,8 @@ def _resolve_default(lf, at, catalog):
     # No by_key lookup or token-family proxy may bypass catalog constraints.
     # Missing delivery price is an Agent pricing task, never raw-material price for EE.
     reason = "无有效同族规格/交付边界候选；补什么：功能、规格、单位、年份及有推导的工程估价"
+    if material_issue:
+        reason += "；M2 未采用：" + material_issue
     return dict(method="未定价", low=None, base=None, high=None, complete=False,
                 basis="[Unknown] " + reason, ev="", date="", deliv="", purch_qty="",
                 tooling="?", tier="", fit="Unknown（无有效同族候选）", reason=reason)
@@ -991,6 +1047,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
             "MAT-自制并入" if gp["method"] == "M2" else "MAT-零部件",
             lf["qty"], lf["net_weight"] if lf["net_weight"] is not None else None,
             "暂定 1（原数量缺失/≤0）" if lf.get("qty_assumed") else
+            "父级数量暂估（每父件换算）" if lf.get("qty_context_assumed") else
             lf.get("qty_basis") or "清单 Quantity（每台待核）",
             (sn.get("leaves") or "叶件清单") + f"；source row={lf.get('source_row')}；record={lf.get('record_id')}" +
             (f"；原数量={lf.get('qty_raw')}" if lf.get("qty_raw") is not None else "") +
@@ -1326,6 +1383,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     n_unpriced = len(parts) - n_priced
     n_m5 = sum(1 for p in parts if p["method"] == "M5")
     n_qty_assumed = sum(1 for p in parts if p["qty_assumed"])
+    n_required_qty_assumed = sum(1 for p in parts if p["qty_assumed"] and p["should_count"])
     n_id_assumed = sum(1 for p in parts if p["id_assumed"])
     n_res = len(res_rows)
     # ★ 成本覆盖缺口：未定价件既没有单价、也没有金额，所以「合计」只覆盖了有价件。
@@ -1365,7 +1423,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     ws4["A2"] = "★ 『已出价』不等于『可靠』：M5 与预留占比必须同时显示，二者不得合并成一个数。"
     ws4["A2"].font = WARN_FONT
     ws4["A3"] = ("★ Low/High 仅传播价格与比例区间，条件于当前数量假设；"
-                 f"{n_qty_assumed} 行数量/层级暂估的 +1 件情景见 6-Sensitivity。")
+                 f"{n_qty_assumed} 行数量/层级暂估（其中应计入 {n_required_qty_assumed} 行）；+1 件情景见 6-Sensitivity。")
     ws4["A3"].font = NOTE_FONT
 
     b1 = block(ws4, 4, "口径块（Step 1 / 一）", [
@@ -1458,11 +1516,12 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     ws4[f"B{r_unp_kg}"].number_format = KG
     # ★ 一句话成品串：缺价行数由公式实时计数，与 A1 同口径，永远不可能写死
     va_valid = "AND(" + process_valid + "," + ",".join(f"ISNUMBER({VA_TOTAL[k]})" for k in ("low","base","high")) + f",{VA_TOTAL['low']}>=0,{VA_TOTAL['base']}>={VA_TOTAL['low']},{VA_TOTAL['high']}>={VA_TOTAL['base']})"
-    complete_check = f"AND(B{r_unp}=0,{va_valid})"
+    complete_check = f"AND(B{r_unp}=0,{va_valid})"  # price/process coverage, not quantity verification
+    qty_notice = f"；{n_required_qty_assumed} 行应计入数量暂估，仅供规划" if n_required_qty_assumed else ""
     ws4[f"B{r_ppc_cal}"] = (
-        f'=IF(AND(B{r_unp}=0,{va_valid}),"完整 PPC（PPC = MAT + VA）",'
+        f'=IF(AND(B{r_unp}=0,{va_valid}),"价格/工序完整 PPC（PPC = MAT + VA{qty_notice}）",'
         f'"不完整 PPC（PPC = MAT + VA，缺价 "&B{r_unp}&" 件未计入，'
-        f'按质量覆盖 "&IF(ISNUMBER(B{r_cover}),TEXT(B{r_cover},"0.0%"),"未知")&IF({process_valid},"","；工序未完成")&"）")')
+        f'按质量覆盖 "&IF(ISNUMBER(B{r_cover}),TEXT(B{r_cover},"0.0%"),"未知")&IF({process_valid},"","；工序未完成")&"{qty_notice}）")')
     ws4[f"B{r_ppc_cal}"].font = BOLD_FONT
 
     # 方法占比：5 行分行披露（M1+M2 / M3 / M4 / M5 / 预留），不允许合并
@@ -1662,6 +1721,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         ("no_family_n", f"=B{r_nofam}", "其中 Fit=Unknown（无同类价格族）的件数"),
         ("ppc_label", f"=B{r_ppc_cal}", "完整 / 不完整 PPC 的成品字符串"),
         ("qty_assumed_n", n_qty_assumed, "数量或父子换算暂估件数；须单独复核"),
+        ("required_qty_assumed_n", n_required_qty_assumed, "应计入行的数量暂估数"),
+        ("quantity_status", "planning_only" if n_required_qty_assumed else "no_assumed_required_qty", "数量暂估时仅供规划；无暂估不等于已实测"),
         ("id_assumed_n", n_id_assumed, "缺件号、使用临时行号的件数"),
     ]
     for k, v, nte in ppt:
@@ -1686,7 +1747,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         f'&COUNTIFS({rt_rng},"汇总件",{VALID_B},TRUE)&",待补 "'
         f'&COUNTIFS({rt_rng},"汇总件",{VALID_B},FALSE)'
         f'&IF(B{r_unp}=0,";","(按质量覆盖 "&IF(ISNUMBER(B{r_cover}),TEXT(B{r_cover},"0.0%"),"未知")&");")'
-        f'&IF({complete_check},"完整 PPC ","不完整 PPC ")&" "'
+        f'&IF({complete_check},"价格/工序完整 PPC ","不完整 PPC ")&"{qty_notice} "'
         f'&IF(ISNUMBER(B{r_ppc}),TEXT(B{r_ppc},"#,##0"),"不可用")&" 元/台(区间 "&IF(ISNUMBER(B{r_plo}),TEXT(B{r_plo},"#,##0"),"不可用")'
         f'&"–"&IF(ISNUMBER(B{r_phi}),TEXT(B{r_phi},"#,##0"),"不可用")&"),其中 M5 与预留占 "&TEXT({nonanch},"0.0%")&"。"'
     )
@@ -1890,7 +1951,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
     wb.calculation.fullCalcOnLoad = True
     wb.calculation.forceFullCalc = True
     wb.calculation.calcMode = "auto"
-    wb.save(out)
+    save_workbook_atomic(wb, out)
     return {"out": str(out), "rows": len(parts), "reserve_rows": n_res,
             "priced": n_priced, "unpriced": n_unpriced, "m5": n_m5,
             "pdc_parts": len(routed_parts), "va_total_row": va_total_row,
@@ -1901,7 +1962,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
 def main() -> int:
     ap = argparse.ArgumentParser(description="Should-Cost 工作簿生成器 v1x")
     ap.add_argument("--bom", required=True, help="叶件清单 CSV")
-    ap.add_argument("--out", required=True, help="输出 xlsx")
+    ap.add_argument("--out", required=True, help="输出 xlsx，正式交付位于 reports/")
+    ap.add_argument("--overwrite", action="store_true", help="明确允许更新同一任务的既有输出")
     ap.add_argument("--attrs", help="属性表 CSV（九类材料分层 / 采购对象，可选）")
     ap.add_argument("--prices", help="取证/工程估价 CSV（M1/M3/M5）")
     ap.add_argument("--strict-m5", action="store_true", help="New analysis: require task-local model, explicit base, purchasing quantity and reconciled parameter breakdown for supplied M5")
@@ -1921,10 +1983,11 @@ def main() -> int:
     if a.no_benchmark_fill or a.no_catalog_fill:
         print("WARN: --no-catalog-fill 已废弃；每个实物件必须出价，本地目录仍用于补位", file=sys.stderr)
 
+    target = require_new_output(report_path(Path(a.out)), a.overwrite)
     leaves = load_leaves(Path(a.bom))
     catalog = load_catalog(Path(a.catalog) if a.catalog else None)
     info = build(
-        leaves, report_path(Path(a.out)), product=a.product,
+        leaves, target, product=a.product,
         attrs=load_attrs(Path(a.attrs) if a.attrs else None),
         prices=load_prices(Path(a.prices) if a.prices else None, strict_m5=a.strict_m5),
         catalog=catalog,
@@ -1933,7 +1996,7 @@ def main() -> int:
         func_prefix=a.function_prefix, parameters=a.parameters,
     )
     print("OK", info)
-    print("NEXT REQUIRED: recalculate all formulas in local Excel (CalculateFullRebuild or full recalculation), save, then run HTML; openpyxl does not write formula caches.")
+    print("NEXT REQUIRED: recalculate all formulas in local Excel (CalculateFullRebuild or full recalculation), save, verify the Excel deliverable; openpyxl does not write formula caches. HTML/PPTX generation is paused.")
     return 0
 
 

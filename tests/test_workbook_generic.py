@@ -249,7 +249,7 @@ def main() -> int:
 
     # ---------- 不变量 7：生成器只给 --bom 也要有自制件工艺行与工序表 ----------
     expect(INV_LEAVES.exists(), f"缺逆变器叶件清单：{INV_LEAVES}")
-    tmpdir = Path(tempfile.mkdtemp(prefix="wbtest_"))
+    tmpdir = Path(tempfile.mkdtemp(prefix="wbtest_", dir=ROOT/"reports"))
     inv_only = tmpdir / "inv_bom_only.xlsx"
     out = run_generator(INV_LEAVES, inv_only, "Rear Inverter")
     hdr, rows = rows_of(inv_only, "2-BOM")
@@ -306,14 +306,30 @@ def main() -> int:
         make2 = [r for r in rows2 if str(r.get("Make/Buy") or "") == "Make"]
         buy_make = [r.get("Part No") for r in make2 if is_buy(str(r.get("Name") or ""))]
         expect(not buy_make, f"DC-DC 外购件被建了工艺模型：{buy_make}")
-        expect(len(make2) == 8,
-               f"DC-DC Make 件数 {len(make2)} ≠ 8（v1x 已交付基线，漂移说明分类器动了）")
+        # Old fixture contains six formerly accepted make rows whose split weights
+        # exceed their net weight. Keep fixture unchanged: verify each incompatible
+        # input is rejected, rather than change counts to mask a calculation bug.
+        raw_leaves=gen_v1x.load_leaves(DCDC_LEAVES)
+        raw_attrs=gen_v1x.load_attrs(DCDC_ATTRS)
+        mismatch=set()
+        for leaf in raw_leaves:
+            splits=raw_attrs.get(leaf["part"],{}).get("splits",{})
+            if splits and any(v>0 for v in splits.values()):
+                net=leaf["net_weight"]
+                if net is not None and abs(sum(splits.values())-net)>max(1e-6, .01*net):
+                    mismatch.add(leaf["part"])
+        got_make={r["Part No"] for r in make2}
+        expect(bool(mismatch) and not (mismatch & got_make),
+               "M2 不得使用不闭合材料分层")
+        expect(got_make=={"DCDC-P0004","DCDC-P0007"},
+               "合成样例手工核对：只有两个旧 Make 行的分层闭合")
         _ph2, p32 = rows_of(full, "3-ProcessCost")
         step32 = [r for r in p32 if str(r.get("Step") or "").isdigit()]
-        expect(len(step32) == 25,
-               f"DC-DC 工序行数 {len(step32)} ≠ 25（v1x 已交付基线）")
         y2 = [r for r in step32 if str(r.get("Is Last Step (Y/N)") or "").upper() == "Y"]
-        expect(len(y2) == 8, f"DC-DC 末道工序 {len(y2)} 条 ≠ 8")
+        expect({r["Part No"] for r in step32}==got_make,
+               "DC-DC 工序仅覆盖合格 Make 件")
+        expect(len(y2)==len(got_make) and {r["Part No"] for r in y2}==got_make,
+               "每个合格 Make 件恰有一条末道工序")
         expect(len(_ph2) == PROC_COLS,
                f"3-ProcessCost 列数 {len(_ph2)} ≠ {PROC_COLS}")
     else:

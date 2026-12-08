@@ -18,8 +18,9 @@ import argparse
 import math
 import re
 from pathlib import Path
-from report_paths import report_path, preserve_report_source
+from report_paths import report_path, preserve_report_source, require_new_output, save_workbook_atomic
 from workbook_style import format_benchmark
+from workbook_identity import collect_identity, workbook_identity, FIELDS
 
 try:
     from docx import Document
@@ -217,27 +218,29 @@ def write_xlsx(blocks: list[tuple], path: Path, *, append_to: Path | None = None
     else:
         sections[0][1][:0] = pending
 
-    # Read identity from the actual scope section, not from filename or display title.
-    identity = {}
-    for name, sheet_blocks in sections:
-        if alias_sheet_name(name) != '0-Scope':
+    # Collect scope identity before adding any sheet. Existing core properties and
+    # scope cells must agree; do not overwrite an unrelated workbook's metadata.
+    scope_rows = []
+    for name,sheet_blocks in sections:
+        if alias_sheet_name(name) != "0-Scope":
             continue
         for block in sheet_blocks:
-            if block[0] != 'p':
-                continue
-            for match in re.finditer(r'(?:^|\s)(Product ID|Scope ID)\s*[:：]\s*(.*?)(?=\s+(?:Product ID|Scope ID)\s*[:：]|$)', plain(block[1]), re.I):
-                key = 'identifier' if match[1].lower() == 'product id' else 'subject'
-                value = match[2].strip()
-                if not value or value.startswith('<'):
-                    continue
-                if key in identity and identity[key] != value:
-                    raise ValueError('Conflicting scope identity: '+key)
-                identity[key]=value
-    for key,value in identity.items():
-        previous=getattr(wb.properties,key)
-        if previous and previous != value:
-            raise ValueError('Workbook scope identity mismatch: '+key)
-        setattr(wb.properties,key,value)
+            if block[0] in ("p","quote"):
+                scope_rows.append([plain(block[1])])
+            elif block[0]=="table":
+                scope_rows.extend([[plain(c) for c in row] for row in block[1]])
+            elif block[0]=="list":
+                scope_rows.extend([[plain(item)] for item in block[1]])
+    existing=workbook_identity(wb)
+    incoming=collect_identity(scope_rows)
+    if exists and "2-BOM" in wb.sheetnames:
+        if not all(existing.get(k) and incoming.get(k) for k in ("product_id","scope_id")):
+            wb.close()
+            raise ValueError("Append to Should-Cost requires explicit Product ID and Scope ID on both inputs")
+    identity=collect_identity(scope_rows,existing)
+    for _,key,prop in FIELDS:
+        if key in identity:
+            setattr(wb.properties,prop,identity[key])
     used: set[str] = set(wb.sheetnames) if exists else set()
     for name, sheet_blocks in sections:
         base = alias_sheet_name(name) if alias_names else name
@@ -320,7 +323,7 @@ def write_xlsx(blocks: list[tuple], path: Path, *, append_to: Path | None = None
         ws.sheet_properties.pageSetUpPr.fitToPage = True
         format_benchmark(ws,alias_sheet_name(name),table_ranges)
 
-    wb.save(path)
+    save_workbook_atomic(wb, path)
 
 
 # ---------------------------------------------------------------- Word
@@ -478,6 +481,7 @@ def main() -> int:
         help="额外导出 Word；不带值时用同名 .docx",
     )
     parser.add_argument("--footer", default="ME 团队内部资料 · 拆解对标分析", help="Word 页脚文字")
+    parser.add_argument("--overwrite", action="store_true", help="明确更新同一任务的既有独立输出")
     args = parser.parse_args()
 
     if not args.src.exists():
@@ -485,11 +489,20 @@ def main() -> int:
 
     # All formal CLI outputs are stored in repository reports/; keep original input unchanged.
     if args.append_to is not None:
+        original = args.append_to.resolve()
         args.append_to = report_path(args.append_to)
-    args.src = preserve_report_source(args.src)
+        if original != args.append_to:
+            raise SystemExit("--append-to must reference the actual existing workbook inside reports/; no basename redirection")
+        if not args.append_to.exists():
+            raise SystemExit(f"--append-to target missing: {args.append_to}")
+    else:
+        args.xlsx = require_new_output(report_path(args.xlsx or args.src.with_suffix(".xlsx")), args.overwrite)
+    # Keep the source beside the selected output; never replace a different source silently.
+    source_target = (args.append_to or args.xlsx).parent / args.src.name
     blocks = parse_blocks(args.src.read_text(encoding="utf-8"))
     if not blocks:
         raise SystemExit(f"{args.src} 没有解析出任何内容")
+    args.src = preserve_report_source(args.src, target=source_target, overwrite=args.overwrite)
 
     if args.append_to is not None:
         if not args.append_to.exists():
@@ -501,7 +514,7 @@ def main() -> int:
         return 0
 
     # 默认只出 Excel；Word 需显式 --docx
-    xlsx_path = report_path(args.xlsx or args.src.with_suffix(".xlsx"))
+    xlsx_path = args.xlsx
     # 独立导出分支同样要接上 prefix / alias_names，否则 CLI 参数被静默丢弃
     write_xlsx(blocks, xlsx_path, prefix=args.sheet_prefix,
                alias_names=args.alias_names)
@@ -509,7 +522,7 @@ def main() -> int:
 
     if args.docx is not None:
         docx_path = args.src.with_suffix(".docx") if args.docx == Path("__auto__") else args.docx
-        write_docx(blocks, report_path(docx_path), args.footer)
+        write_docx(blocks, require_new_output(report_path(docx_path), args.overwrite), args.footer)
         print(f"已写入 {docx_path}")
     return 0
 

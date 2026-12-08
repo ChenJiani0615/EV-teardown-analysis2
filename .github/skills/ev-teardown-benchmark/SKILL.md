@@ -7,14 +7,14 @@ description: "从汽车电子总成拆解照片、零件清单和工程资料做
 
 ## 选择工作路径
 
-只执行用户需要的路径；共享一份件号与证据主表。输出格式不决定分析范围。四表与成本表共同交付时，先确定同一对 Product ID / Scope ID：在 Benchmark 的 0-Scope 明文记录，并向正式 v1x CLI 传 --product-id / --scope-id；--product 仅为显示名称。身份确实未知时省略相应字段/参数，HTML 必须提示未核实，不用文件名或占位符冒充身份。
+只执行用户需要的路径；共享一份件号与证据主表。输出格式不决定分析范围。四表与成本表共同交付时，先确定同一对 Product ID / Scope ID：在 Benchmark 的 0-Scope 明文记录，并向正式 v1x CLI 传 --product-id / --scope-id；--product 仅为显示名称。身份确实未知时省略相应字段/参数，联合交付门禁不得宣称身份已核实，不用文件名或占位符冒充身份。
 
 | 诉求 | 工作 | 默认交付 |
 |---|---|---|
 | 数据质量、质量占比、父子件或字段核对 | 清单核查 | 核查结果与问题清单 |
 | 工程对标和设计启发 | 四表分析 | xlsx（一页签一表）+ Markdown 源文件 |
 | 单件或总成成本、敏感性、降本 | Should-Cost | 可复算 xlsx |
-| 汇报 | 先确定所需分析，再按固定模板排版 | HTML 离线报告；现有 PPT 仅按要求使用，暂不重构 |
+| 汇报 | 先确定所需分析，再按固定模板排版 | Excel + Markdown；HTML 与 PPTX 暂停生成和开发 |
 
 已有资料能确定对象时直接工作。车型、年款、配置、桥位、总成边界中缺少某项，记录未知及受影响的结论；只有它阻止计算或识别时才询问。无照片可做清单与价格分析，无报价可做明确标注的估算。输入和输出不要求同时包含四表与 Should-Cost。
 
@@ -63,16 +63,16 @@ python .github/skills/ev-teardown-benchmark/scripts/benchmark_basis_check.py <�
 
 四表初稿完成后、导出 Excel 前必须按 output-template.md 的“语言编辑与交付可读性”完成一次逐行编辑：先说发现与工程意义，再说具体机制、条件和证据；同一表使用用户指定的正文语言（未指定时中文正文配短英文标题），保留门禁字段、编号和精确数值。严禁把 BOM 字段、缩写串、公式或标签串直接拼成分析文字。导出后查看门禁的 readability_warnings，并逐条判断是否需重写源 MD；必要的技术长文可保留，禁止为消除告警删数据。重新导出并复查工程与 Finding 门禁。结论按证据等级给，不把本产品的一处观察推广为行业规律。优先列能改变方案选择的补证项；表格完整格式与限制见 [output-template.md](./references/output-template.md)。
 
-四表 Markdown 源文件与 Excel 正式交付均保存在仓库根目录 reports/；中间数据和照片不放入交付目录，不上传真实结果。用短 ASCII 表名（`0-Scope`/`A-Mech`/`B-Material`/`C-Cost`/`D-Process`/`E-Conclusion`/`F-Requests`），中文长标题会被 31 字符截断并切开汉字：
+当前正式交付仅 Excel 与 Markdown，统一保存在仓库根目录 reports/<本次任务目录>/。同一任务共用该目录，不同产品/范围/版本使用不同目录。首次生成不覆盖既有文件；确认更新同一任务才显式 --overwrite。追加模式必须指向 reports 内实际既有工作簿，不按文件名猜测。中间数据和照片不放入交付目录，不上传真实结果。用短 ASCII 表名（`0-Scope`/`A-Mech`/`B-Material`/`C-Cost`/`D-Process`/`E-Conclusion`/`F-Requests`），中文长标题会被 31 字符截断并切开汉字：
 
 ```bash
-python tools/export_report.py <四表.md> --xlsx <四表.xlsx> --alias-names
+python tools/export_report.py <四表.md> --xlsx reports/<任务目录>/Benchmark.xlsx --alias-names
 ```
 
 与 Should-Cost 工作簿合成一个交付件时追加上去，前缀避免与 7 表重名：
 
 ```bash
-python tools/export_report.py <四表.md> --append-to <should-cost.xlsx> --sheet-prefix 8-Bench- --alias-names
+python tools/export_report.py <四表.md> --append-to reports/<任务目录>/Should-Cost.xlsx --sheet-prefix 8-Bench- --alias-names
 ```
 
 交付前用 Excel 打开回算一遍：页签齐全、无 `#REF!`/`#VALUE!`、列宽未把内容压成 `####`。Excel 样式由生成器统一控制，不让 Agent 手工改公式、列顺序或页签。A/B/C/D 表每格优先用简短完整句，先结论再原因与条件，题目、正文和证据可用 `<br>` 分行；保留现有编号、比较字段、来源标签及 C 表成本引用。避免重复叙述、长串缩写和将原始证据全文塞入单元格；重要事实与缺口保留，长证据明示本地引用，完整内容保留在 MD 或证据台账。
@@ -93,15 +93,15 @@ python tools/export_report.py <四表.md> --append-to <should-cost.xlsx> --sheet
 
 Python 联网与模型 API 均不需要；估价是 Agent 在会话内完成的推理工作，`--prices` 只是回填通道。
 
-取价顺序为有效 M1 → 明确自制 M2 → 合格 M3/M4 → 本次有推导 M5 → 经过同一目录门禁的 M5。每个候选均验证有限正数及 Low ≤ Base ≤ High、证据、单位、交付边界、采购量和年份；显式合法 Base 保留。电子功能件不得用主材 kg 价替代成品。名称仅辅助匹配，禁止 token→by_key 绕过 Species/Required Attribute/Use。目录不足时执行上述补价闭环；工程模型和输入例见 [process-cost-models.md](./references/process-cost-models.md)。
+取价顺序为有效 M1 → 明确自制 M2 → 合格 M3/M4 → 本次有推导 M5 → 经过同一目录门禁的 M5。每个候选均验证有限正数及 Low ≤ Base ≤ High、证据、单位、交付边界、采购量和年份；显式合法 Base 保留。电子功能件不得用主材 kg 价替代成品。M2 分层使用非负有限的单件净材料质量；已知单件净重时与分层合计核对（筛查公差 max(1mg,1%净重)，非测量标准）。不闭合不自动缩放、不采用该 M2，保留缺口并按既有证据链补价；净重未知的分层估价明确未核验质量闭合。严格 M5 识别明确功能件的实际对象与适用模型，机械附件不按父级名称误判。名称仅辅助匹配，禁止 token→by_key 绕过 Species/Required Attribute/Use。目录不足时执行上述补价闭环；工程模型和输入例见 [process-cost-models.md](./references/process-cost-models.md)。
 
-缺价单价留空并进入 Agent 补价队列。全实物覆盖与应计入件覆盖分开；参考件缺价不单独阻断 PPC，必要 MAT/VA 无有效数字才是 partial。质量覆盖按明确物理边界、净重×数量核算，未知包含关系或零分母显示未知，不是成本覆盖。成套价暂不自动换算单件。
+缺价单价留空并进入 Agent 补价队列。全实物覆盖与应计入件覆盖分开；参考件缺价不单独阻断 PPC，必要 MAT/VA 无有效数字才是 partial。质量覆盖按明确物理边界、净重×数量核算，未知包含关系或零分母显示未知，不是成本覆盖。仅有明确同规格成套构成、件数及报价/可比证据时换算单件；目录 CNY/set 不自动转换。
 
 `M3` 要实际核对可比件的功能、规格、数量、年份与交付范围；属性表需有 `fit_check=pass`、`fit_function`、`fit_spec`、`fit_volume`、`fit_year`、`fit_scope`、`fit_evidence`，缺项则降为 M5。`M2` 必须有材料单价不确定区间，并另计其加工；其它交付价已含供应商加工，不再生成同一工序。价格方法与完整区间不因 Base 值存在而丢失。
 
 **`--prices` 证据输入**：M1 需要报价/合同/发票类型、出处、日期、采购量和交付范围；旧文件也须有可识别报价依据，不能默认 M1。Comparable Market Price 经完整 Fit Check 为 M3，否则仅在有解释的工程估价输入下使用 M5；未知类型拒绝。Parametric Estimate/Unsupported Assumption 须有真实推导、日期、交付边界；标 M5。Basis Unit 默认为兼容历史的 CNY/piece，非件价不擅自转换。过期/拒绝/作废状态不参与。详见 Reference 输入示例。
 
-父件和子件都展示参考单价，但汇总只计一层。默认父件总成价计入、子件不计；若按展开件汇总，明确切换计入口径。**父子边界不自动切换（P0-4/D5）**：三个语义分开维护——「应计入」（业务选定的采购/成本边界）、「有有效价格」（L/B/H 齐全）、「当前有金额贡献」（应计入且有价）；缺价不得把件从应计入分母里移走。父件有价且选定父口径时，参考子件仍需规划参考价，但子件缺价不阻断 PPC 完整性（全实物行覆盖单独披露）；父缺价而子有价也不自动展开并认定完整。数量口径必须是每台/每总成；缺数量可以暂定 1 以给规划数字，需单列数量假设与敏感性。默认拆解完整，不使用比例预留。历史 RESERVE 行固定为零，只为兼容旧导出；有证据的遗漏物料另列实物 BOM 并估价，已包含在外购总成交付价中的物料不得重复计入。不明确的遗漏只披露，不按历史比例补足；制造损耗与工序耗材单独建模。**重量闭合与价格闭合分别检查、互不替代**（去重口径与显式摆列法见 [workbook-spec.md](./references/workbook-spec.md)），质量闭合通过不代表价格已验证。
+父件和子件都展示参考单价，但汇总只计一层。默认父件总成价计入、子件不计；若按展开件汇总，明确切换计入口径。**父子边界不自动切换（P0-4/D5）**：三个语义分开维护——「应计入」（业务选定的采购/成本边界）、「有有效价格」（L/B/H 齐全）、「当前有金额贡献」（应计入且有价）；缺价不得把件从应计入分母里移走。父件有价且选定父口径时，参考子件仍需规划参考价，但子件缺价不阻断 PPC 完整性（全实物行覆盖单独披露）；父缺价而子有价也不自动展开并认定完整。数量口径必须是每台/每总成；缺数量可以暂定 1 以给规划数字，需单列数量假设与敏感性。父级数量暂估传播至每父件换算的子件；应计入行存在暂估数量时 Summary 明示仅供规划，不把 100% 出价覆盖率当作已确认总成数量。默认拆解完整，不使用比例预留。历史 RESERVE 行固定为零，只为兼容旧导出；有证据的遗漏物料另列实物 BOM 并估价，已包含在外购总成交付价中的物料不得重复计入。不明确的遗漏只披露，不按历史比例补足；制造损耗与工序耗材单独建模。**重量闭合与价格闭合分别检查、互不替代**（去重口径与显式摆列法见 [workbook-spec.md](./references/workbook-spec.md)），质量闭合通过不代表价格已验证。
 
 `PPC = MAT + VA` 是成本估算口径，不是 OEM 报价。`VA = 已建工序成本 + 未建工序部分 MAT × k`；`k` 已含 MOH，MOH 只能作为 VA 内部拆分，不能再加一次。工装、设备折旧、采购件交付价各只计一次。Low/Base/High 分别传播到总成；记录数量、年产量、良率、材料单价、目录匹配对结果的敏感性。口径见 [workbook-spec.md](./references/workbook-spec.md)、[process-cost-models.md](./references/process-cost-models.md)、[calibration-benchmark.md](./references/calibration-benchmark.md)。
 
@@ -112,7 +112,7 @@ Python 联网与模型 API 均不需要；估价是 Agent 在会话内完成的�
 在仓库根目录运行生成器：
 
 ```bash
-python tools/build_should_cost_workbook_v1x.py --bom <叶件.csv> --out <结果.xlsx> [--attrs <属性.csv>] [--prices <取证价.csv>] [--product <产品名>] [--product-id <显式产品ID>] [--scope-id <显式范围ID>] --strict-m5
+python tools/build_should_cost_workbook_v1x.py --bom <叶件.csv> --out reports/<任务目录>/Should-Cost.xlsx [--attrs <属性.csv>] [--prices <取证价.csv>] [--product <产品名>] [--product-id <显式产品ID>] [--scope-id <显式范围ID>] --strict-m5
 ```
 
 交付时把**价格完整性**与**可信度**分开：Agent 按自主估价工作流补价后，应计入件出价覆盖率目标是 **100%**；必须单列 M5 与预留金额占比、**未定价件数与按质量计的覆盖率（物理层级，非成本口径）**、关键件的取价等级、区间宽度、数量假设、Top-N 排名在 Low/High 下是否稳定。有应计入件缺有效区间或必要 VA 不可用时总成只能是**不完整 PPC**，不得描述成完整 PPC。M5 占比高时可以给总成规划区间，但不把单件排序写成确定结论。需要对外报价时另建 SG&A、利润、税费等桥接，不混进 PPC。生成器与目录是实际执行口径；若文档与代码冲突，先核对并修复两者。
@@ -124,4 +124,4 @@ python tools/build_should_cost_workbook_v1x.py --bom <叶件.csv> --out <结果.
 1. 核对件号、数量、层级和证据主表；每个事实/推断可回溯。
 2. 四表核对比较对象、来源、因果边界、工艺先后；新分析必须完成 Finding Discovery 台账与 --finding-contract 门禁，结构合规不代表发现质量通过；交付的 xlsx 与 md 源文件同源，不各自手改。
 3. 成本表核对每个实物件 Low/Base/High、计入层级、自动预留为零、`PPC=MAT+VA`、区间与透视闭合差；已选 L0 的每个必要工序必须有效，缺节拍/费率/上游累计时标工序未完成，不自动转 L2。BOM 单价手改无效后，核对对应工序已退出贡献。
-4. Should-Cost 生成后及每次编辑后，必须本地 Excel 完整重算并保存（COM CalculateFullRebuild 或 Excel 完整重算）；扫描错误格和缺缓存。HTML 正式 CLI 默认阻断缓存/关键数值校验失败；--allow-draft 仅用于带明确诊断标记的草稿，不能当正式交付。HTML 使用 tools/build_benchmark_html.py 读取 Excel；调用及展示 JSON 契约见 output-template.md。模型只写带行引用的英文洞察，不写 HTML/CSS/JS。仅对用户要求的交付物排版；PPT 图表与工作簿同口径。参考稿见 [ppt-template.md](./references/ppt-template.md)。
+4. Should-Cost 生成后及每次编辑后，必须本地 Excel 完整重算并保存（COM CalculateFullRebuild 或 Excel 完整重算）；扫描错误格和缺缓存。核对 BOM、VA、PPC、M5 占比、零额预留及数量假设。HTML/PPTX 暂停生成及开发，保留旧代码和导出接口，不作为本阶段验收或默认交付。

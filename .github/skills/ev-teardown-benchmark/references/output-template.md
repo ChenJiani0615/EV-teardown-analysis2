@@ -2,7 +2,7 @@
 
 ## 零、交付形态
 
-四表路径默认交付 **xlsx**（一页签一表），Markdown 作为源文件保留；两者以及最终 HTML 都位于仓库根目录 reports/。用固定短 ASCII 表名，中文长标题会被 Excel 的 31 字符限制截断并切开汉字：
+四表路径默认交付 **xlsx**（一页签一表），Markdown 作为源文件保留；两者都位于仓库根目录 reports/<本次任务目录>/；HTML/PPTX 暂停生成及开发。用固定短 ASCII 表名，中文长标题会被 Excel 的 31 字符限制截断并切开汉字：
 
 | Markdown 二级标题 | 页签名 |
 |---|---|
@@ -350,12 +350,14 @@ E3 + 可信度中 = 文档存在，但可能针对别的年款；E2 + 可信度�
 1. 完成实物证据、Finding、对标来源、成本及工序分析，形成事实与候选判断。
 2. 对源 Markdown 逐行重写：核对每格有明确主语、动作与因果关系，去掉跨列重复；阅读一遍优缺点是否确实评价本品。保持编号、引用、数值及边界不变。
 3. 导出 Excel 后运行既有门禁。其 `readability_warnings` 为非阻断编辑提示，定位可疑超长文字或符号/缩写堆砌；门禁不判定文字或工程意义的真实质量。逐条复核源 MD，必要时修改并重新导出；合理的公式、单位、引用、技术名称或长证据可保留。不要以告警数量为优化目标。
-4. Summary/HTML 仍使用实际行引用，优先自然完整的英文工程句，不直接复制比较基准的结构化标签。检查关键发现、风险和证据缺口有明确的决策意义。
+4. Excel Summary 仍使用实际行引用，优先自然完整的英文工程句，不直接复制比较基准的结构化标签。检查关键发现、风险和证据缺口有明确的决策意义。
 
 ## Engineering content within the existing columns
 Do not add a fifth analysis table or extra A/B/C/D columns. Put per-metric comparability plus adjustment/assumptions in the comparison cell. Put the evidence→choice→mechanism/alternative→benefit/penalty→target candidate→test/pass-criterion chain in the insight cell. A uses function/interfaces and minimum-part candidates; B states Function/Constraints/Objective/Free variables; C links existing Part/Opportunity IDs and the common Should-Cost model or states no numerical analysis; D keeps the dependency DAG and places handling/access/error-proofing/rework/inspection in current columns. Missing target data permits only a candidate. Run benchmark_basis_check.py with --engineering-contract --finding-contract (or --analysis-contract for an independent four-table check); add --should-cost for quantified C rows; its text checks do not certify engineering truth or require fixed words in every insight. Review the actual English mechanism, target fit, tradeoff and falsifiable check.
 
-## Offline HTML delivery
+## Offline HTML delivery (historical reference — paused)
+
+Do not execute or require HTML/PPTX generation in current tasks. The historical interface below is retained for future development, not part of current acceptance.
 Run `python tools/build_benchmark_html.py --benchmark <Benchmark.xlsx> --should-cost <Should-Cost.xlsx> --product <identity-and-scope> --out <report.html>`. Either workbook is optional, but at least one is required. Optional --explode and --vehicle-photo accept only current local PNG/JPEG/WebP (Pillow required only for images), never remote images/SVG. --insights is a JSON list of {text, refs}; refs use benchmark:A-Mech!A3 or should_cost:2-BOM!B5 and must exist. Agent writes complete English engineering sentences tied to actual cells, never edits numeric values or HTML/CSS/JS. Reference existence is validated; semantic accuracy of the rewritten sentence still needs engineering review.
 Fixed template: tools/templates/benchmark.html. Shared interface: sibling .json, schema benchmark-presentation/v1; product/scope, workbook basename+SHA256, cell/row references, four-table content, all original rows, PPT_EXPORT costs/intervals/coverage and supplied insights. No new price model; PPTX untouched. Cost data comes from Excel cached values. The parser reconciles every boundary/contribution flag, Base×Qty and Low/High amounts, reference/reserve treatment, physical-row coverage, required/reference missing counts and all necessary VA scenarios against PPT_EXPORT. Missing/error/nonfinite caches or inconsistent rows suppress cost charts; status is unavailable rather than a validated partial subtotal. A genuine partial subtotal must pass the same row/VA checks. Recalculate and save after edits. Cache freshness cannot be proven; recalculate after any edit.
 Eight numbered analysis sections always appear in the prescribed order. Missing analysis/image stays visibly not provided. BOM/process evidence expands without truncation. Search filters tables; responsive tables scroll; print expands evidence. Local CSS/JS only, restrictive CSP, HTML/JSON escaping, no external runtime/network. No PDF is produced automatically.

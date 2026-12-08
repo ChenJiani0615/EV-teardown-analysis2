@@ -35,6 +35,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
+from workbook_identity import workbook_identity
+
 try:
     from openpyxl import load_workbook
 except ImportError:  # pragma: no cover
@@ -230,19 +233,6 @@ def scope_text(wb):
                      for row in ws.iter_rows(values_only=True) for c in row if c is not None)
 
 
-def workbook_identity(wb):
-    result={}
-    text=scope_text(wb)
-    for key,label,prop in (("product_id","Product ID","identifier"),("scope_id","Scope ID","subject")):
-        found={m.strip() for m in re.findall(r"(?:^|\n)"+label+r"\s*[:：]\s*([^\n]+)",text,re.I) if m.strip()}
-        value=getattr(wb.properties,prop,None)
-        if value:found.add(str(value).strip())
-        if len(found)>1:
-            raise ValueError("Conflicting workbook identity: "+key)
-        if found:result[key]=next(iter(found))
-    return result
-
-
 def check_analysis_contract(wb, issues, cost_path=None):
     """Check the new analysis contract without inventing content or declaring design truth."""
     stats={"role_rows":0,"comparison_rows":0,"cost_link_rows":0,"qualitative_cost_rows":0,"assembly_rows":0}
@@ -257,8 +247,9 @@ def check_analysis_contract(wb, issues, cost_path=None):
             cost=load_workbook(cost_path,read_only=True,data_only=True)
         elif "2-BOM" in wb.sheetnames:
             cost=wb
+        left=workbook_identity(wb)
         if cost:
-            left,right=workbook_identity(wb),workbook_identity(cost)
+            right=workbook_identity(cost)
             cost_identity_verified=all(left.get(k) and left.get(k)==right.get(k) for k in ("product_id","scope_id"))
             if not cost_identity_verified:
                 issues.append("Cost source must match explicit Product ID and Scope ID")
@@ -361,7 +352,7 @@ def check_analysis_contract(wb, issues, cost_path=None):
 
 def discovery_report_context(wb):
     """Resolve explicit analysis identity and actual numbered report rows."""
-    identity={}
+    identity=workbook_identity(wb)
     disclosure=[]
     scope_names=("0-Scope","8-Bench-0-Scope","0. 对象、证据范围与关键不确定项")
     for ws in wb.worksheets:
@@ -372,11 +363,6 @@ def discovery_report_context(wb):
                 if v is None:continue
                 value=str(v).strip()
                 disclosure.append(value)
-                for label,key in (("Product ID","product_id"),("Scope ID","scope_id")):
-                    m=re.match(r"^"+label+r"\s*[:：]\s*(.+)$",value,re.I)
-                    if m:identity[key]=m.group(1).strip()
-                    elif value.lower()==label.lower() and i+1<len(row) and row[i+1]:
-                        identity[key]=str(row[i+1]).strip()
     rows={}
     duplicates=[]
     for name in find_bench_sheets(wb)+[n for n in PROCESS_SHEETS if n in wb.sheetnames]:
@@ -514,7 +500,11 @@ def main() -> int:
         stats["analysis_contract"]=check_analysis_contract(wb,issues,args.should_cost)
     if args.discovery:
         from surface_scan import validate_discovery
-        identity, report_rows, duplicates, disclosure = discovery_report_context(wb)
+        try:
+            identity, report_rows, duplicates, disclosure = discovery_report_context(wb)
+        except ValueError as exc:
+            issues.append(str(exc))
+            identity, report_rows, duplicates, disclosure = {}, {}, [], ""
         if duplicates:
             issues.append("Finding mapping requires unique report row IDs: "+", ".join(duplicates))
         discovery_issues, discovery_stats = validate_discovery(args.discovery,args.photo_root,report_rows,identity)

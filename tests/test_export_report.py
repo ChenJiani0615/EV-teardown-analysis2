@@ -94,7 +94,7 @@ def names(path: Path) -> list[str]:
 def main() -> int:
     from openpyxl import Workbook
 
-    tmp = Path(tempfile.mkdtemp(prefix="exportrep_"))
+    tmp = Path(tempfile.mkdtemp(prefix="exportrep_", dir=ROOT/"reports"))
     md = tmp / "bench.md"
     md.write_text(SAMPLE_MD, encoding="utf-8")
 

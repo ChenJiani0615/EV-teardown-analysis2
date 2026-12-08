@@ -1,12 +1,12 @@
 # AI Benchmark 受控试用
 
-本开发分支包含身份、工序完整性、P0 成本口径与 Finding Discovery 改进；真实业务复验仍需本地执行。保留四表、七表 v1x、M1–M5 与 Low/Base/High；PPTX 不在本轮重构范围。
+本开发分支包含身份、工序完整性、P0 成本口径与 Finding Discovery 改进；真实业务复验仍需本地执行。保留四表、七表 v1x、M1–M5 与 Low/Base/High；HTML 与 PPTX 暂停生成及开发；当前只验收 Excel 和 Markdown。
 
 ## 安装检查
 
 解压安装包，保留 `.github/skills/ev-teardown-benchmark`、`tools`、`data/benchmark` 的相对位置，在解压根目录运行命令。使用公司批准的 Python 环境安装 `requirements.txt`；本地图片嵌入另需 Pillow。Excel 重算可由本地 Excel 完成；COM 测试另需 Windows、Excel 和 pywin32。不要只复制 Skill 子目录，否则缺少生成器与目录。
 
-安装包的 `INSTALL-MANIFEST.json` 记录源提交、文件清单及 SHA-256；包内不含真实总成资料、图片、输出工作簿或参考 PPT 模板。旧 PPT 四项测试缺模板、材料损耗/回收、模穴和独立工装摊销等限制继续保留。
+安装包的 `INSTALL-MANIFEST.json` 记录源提交、文件清单及 SHA-256；包内不含真实总成资料、图片、输出工作簿或参考 PPT 模板。旧 PPT 测试不属于本阶段；材料损耗/回收、模穴和独立工装摊销已有任务级输入，缺实际证据时不能宣称已校准。
 
 先跑合成身份烟测：
 
@@ -15,7 +15,7 @@ python tests/test_cli_identity.py
 python tests/test_finding_discovery.py
 python tests/test_system_benchmark.py
 python tests/test_excel_readability.py
-python tools/build_benchmark_html.py --help
+python tests/test_release_core.py
 ```
 
 公司 Agent 通过当前运行器加载包内唯一 Skill；完整工具在解压根目录执行。不同公司运行器的配置与模型入口由获准环境管理员提供，不在本版自动安装或更改账户设置。
@@ -34,23 +34,17 @@ Scope ID: <本次明确分析范围>
 2. 按 Skill 的 Finding Discovery 阶段索引原图、判读接口面、还原功能路径并填写三层发现台账。运行 discovery-check；联合交付时先生成并重算 Should-Cost，再撰写 C 表。四表完成后执行 --engineering-contract --finding-contract（带发现目录及原图目录；无图显式说明），量化 C 行附 --should-cost 指向同范围已重算工作簿。仅在本地保留证据；结构通过不代替工程复核。通过正式 CLI 生成两本工作簿；显示名称与身份字段独立：
 
 ```powershell
-python tools/export_report.py <approved-benchmark.md> --xlsx <approved-benchmark.xlsx> --alias-names
-python tools/build_should_cost_workbook_v1x.py --bom <approved-bom.csv> --attrs <approved-attrs.csv> --prices <approved-prices.csv> --product <display-name> --product-id <same-product-id> --scope-id <same-scope-id> --strict-m5 --out <approved-cost.xlsx>
+python tools/export_report.py <approved-benchmark.md> --xlsx reports/<task>/Benchmark.xlsx --alias-names
+python tools/build_should_cost_workbook_v1x.py --bom <approved-bom.csv> --attrs <approved-attrs.csv> --prices <approved-prices.csv> --product <display-name> --product-id <same-product-id> --scope-id <same-scope-id> --strict-m5 --out reports/<task>/Should-Cost.xlsx
 ```
 
 3. 新任务 M5 使用 --strict-m5 和结构化 M5 Model / M5 Breakdown；完整拆解不设置比例预留，遗漏物料有证据才另列。观察公司模型是否主动识别缺价/弱匹配/高影响项，查询本地目录，再按获准的公开非敏感规格取证或给有推导的任务级 M5，回填并重跑。不能把常规补价全部交回用户，也不能把单次估算写入永久价格目录。工程师核查四表的机制、目标适配、代价、证据与验证条件；结构门禁不能代替这项复核。
 4. 用本地 Excel 完整重算并保存。检查选定的 L0 工序逐行有效、BOM 与工序贡献边界一致、VA/PPC 三场景和缺价状态。缺必要节拍/费率/上游累计须是工序未完成，不能吞成零或自动改走 L2。BOM 单价失效时，对应已生成工序不再贡献 PDC。
-5. 用已保存的 Excel 生成离线报告：
-
-```powershell
-python tools/build_benchmark_html.py --benchmark <approved-benchmark.xlsx> --should-cost <approved-cost.xlsx> --product <display-name> --out <approved-report.html>
-```
-
-核对身份/范围匹配、缓存状态、八章节、可读 KPI、估价/参考件覆盖、M5 披露及来源。缺关键成本或工序输入时不得显示有效成本图。不得用展示数字反写另一套估价。
+5. 本阶段交付仅 reports/<task>/Benchmark.md、Benchmark.xlsx、Should-Cost.xlsx（按实际分析范围选择）。Markdown 源文件使用 Benchmark.md 名称；不同任务分目录，显式 --overwrite 才更新同任务工作簿。核对两本 Excel 身份和范围、成本公式及门禁、数量暂估、材料分层闭合、Finding 与四表内容；HTML/PPTX 均暂缓。
 
 ## 工程师反馈与公开报告边界
 
-记录公司模型是否自主补价、工程洞察是否具体可验证、Excel 是否正确重算/识别不完整、HTML 是否匹配源表与分析范围。错误按身份、数量/层级、估价、工序、缓存、展示等类别反馈。
+记录公司模型是否自主补价、工程洞察是否具体可验证、Excel 是否正确重算/识别不完整、Excel 与 Markdown 是否同源。错误按身份、数量/层级、估价、工序、缓存、展示等类别反馈。
 
 公开 Issue 只报告获准的测试状态、问题类别和代码 SHA。真实金额、件号、内部路径、原始资料和截图均留在获准环境。没有获准实际总成与模型入口时，实际试用状态必须写“未执行”，不能以合成测试代替真实公司模型验收。用户确认试用效果前不合并 main。
 

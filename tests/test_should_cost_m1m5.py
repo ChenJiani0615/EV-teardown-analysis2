@@ -101,7 +101,7 @@ def main() -> int:
            f"[B] 0.006 kg 钢件材料成本应为 {0.006 * bscw.PV['ST_PRICE']}，实际 {mat}")
     expect("ST_PRICE" in why, f"[B] 材料成本依据里必须写明用了哪个价格参数，实际 {why!r}")
     # 有分层时只用分层，不再乘净重
-    mat2, _ = bscw.material_cost({"AL (kg)": 0.480}, 9.99, "Metal", "AlSi10Mg")
+    mat2, _ = bscw.material_cost({"AL (kg)": 0.480}, 0.480, "Metal", "AlSi10Mg")
     expect(abs(mat2 - 0.480 * bscw.PV["AL_PRICE"]) < 1e-9,
            f"[B] 有 AL 分层 0.480 kg 时只按分层算，实际 {mat2}")
     expect(bscw.material_cost({}, 0.0) == (None, "无材料分层且无净重"),
@@ -155,13 +155,13 @@ def main() -> int:
     expect(g2["method"] == "M2",
            f"[G] 属性表标了自制件就必须允许 M2，实际 {g2['method']}")
     # 有材料分层时也必须允许 M2（哪怕没名字；结构件，EE 件另有 L 组单独挡）
-    g3 = bscw.resolve_price(dict(q_mech), {"object": "自制件", "splits": {"AL (kg)": 0.5}},
+    g3 = bscw.resolve_price(dict(q_mech, net_weight=0.5), {"object": "自制件", "splits": {"AL (kg)": 0.5}},
                             None, catalog)
     expect(g3["method"] == "M2" and abs((g3["base"] or 0) - 0.5 * bscw.PV["AL_PRICE"]) < 1e-9,
            f"[G] 有 AL 分层 0.5 kg 时必须走 M2 并只算材料，实际 {g3['method']}/{g3['base']}")
     # 混合材料 + 有分层 → 仍必须能算出材料成本（分层是权威数据）
     g4 = bscw.resolve_price(
-        {**q, "group": "Mixed Material", "species": "Copper Unknown, Steel Unknown"},
+        {**q, "net_weight": 0.3, "group": "Mixed Material", "species": "Copper Unknown, Steel Unknown"},
         {"object": "自制件", "splits": {"CU (kg)": 0.1, "STEEL (kg)": 0.2}}, None, catalog)
     expect(g4["method"] == "M2",
            f"[G] 混合材料但只要给了分层就应出 M2，实际 {g4['method']}")
@@ -350,7 +350,7 @@ def main() -> int:
            "[G] 缺机会表必须返回空表，不得编造降本次目")
 
     # ================================================ 生成工作簿
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(dir=ROOT/"reports") as td:
         out = Path(td) / "m1m5.xlsx"
         proc = subprocess.run(
             [sys.executable, str(GEN), "--bom", str(LEAVES), "--attrs", str(ATTRS),
@@ -482,9 +482,12 @@ def main() -> int:
         expect('"M2"' not in cform,
                "[C] k 基数不得用 Method=\"M2\" 当判据——M2 但 Weak 路由的件会掉进 "
                "零加工黑洞；必须按『该件是否有工序行』扣除")
+        route_col=bscw.make_cols(bscw.BOM_SPEC)[2]["has_l0"]
+        expect("SUMIFS(" in cform and f"${route_col}$5:" in cform,
+               "[C] k 必须用工序标志范围扣除，避免 Excel 参数限制")
         for p in proc_parts:
-            expect(f"${bscw.make_cols(bscw.BOM_SPEC)[2]['amt_low']}{rows[p]}" in cform,
-                   f"[C] k 基数必须显式扣掉已建工序的 {p}")
+            expect(ws2[f"{route_col}{rows[p]}"].value=="Y",
+                   f"[C] 已建工序的 {p} 必须标 Y")
         va_basis = str(ws3.cell(row=va_rows[l2_key],
                                column=iv["依据"]).value or "")
         expect("是否有工序行" in va_basis or "判据" in va_basis,
