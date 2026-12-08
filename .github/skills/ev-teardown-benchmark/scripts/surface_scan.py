@@ -483,7 +483,6 @@ def _box(text, width, height):
 
 
 def cmd_index(args):
-    from PIL import Image, ImageDraw
     out = Path(args.out_dir).resolve()
     root = Path(args.photos).resolve() if args.photos else None
     if root and (out == root or out.is_relative_to(root)):
@@ -498,6 +497,8 @@ def cmd_index(args):
     out.mkdir(parents=True, exist_ok=True)
     rows = []
     # Paginated overview sheets; no resizing of original evidence or semantic inference.
+    if paths:
+        from PIL import Image, ImageDraw
     for start in range(0,len(paths),12):
         canvas = Image.new("RGB",(960,920),"white")
         draw = ImageDraw.Draw(canvas)
@@ -695,6 +696,8 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
                 elif not r["Reason"]:
                     issues.append(f"{fid}: unresolved feature candidate requires explanation")
             if st=="candidate":limitations.append(f"{fid}: mechanism/feature candidate")
+            if st=="finding" and r["Level"]=="feature" and no_photo:
+                issues.append(f"{fid}: cannot assert an observed visual feature without photos")
             targets=_ids(r["Report Rows"])
             if not targets and (r["Priority"]=="high" or st=="finding" or not r["Reason"]):
                 issues.append(f"{fid}: high-value/observed finding requires four-table row mapping")
