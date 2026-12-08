@@ -266,7 +266,7 @@ def route_for(name: str, species: str = "") -> tuple[str, list[tuple]]:
     返回 ("装配", ASSY) 表示"只能判到装配级"，属于**弱推断**；
     调用方须把这种情况标为 route_status="Inferred-Weak"，不要当成已建立的工艺。
     """
-    n = (name or "").strip().lower()
+    n, full = name_subject(name)
     s = (species or "").lower()
     plastic = _is_plastic(s)
 

@@ -183,6 +183,8 @@ PROC_SPEC = [
     ("bom_row", "Source BOM Row", 12),
     ("scene_low", "Process Amt Low", 13), ("scene_base", "Process Amt Base", 13),
     ("scene_high", "Process Amt High", 13),
+    ("pieces", "Pieces per Cycle", 13), ("tooling_unit", "Separate Tooling per Good Unit", 18),
+    ("tooling_basis", "Tooling Evidence", 45),
 ]
 
 VA_SPEC = [
@@ -922,7 +924,7 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
         "真实遗漏物料须依据证据另列 BOM，未知缺口只披露。",
         "★ 废料回收未单列建模；需要时只针对可回收金属单独核算。",
         "★ MOH 已在 VA 内：MOH/MAT 只用于 VA 内部拆分，不得在 VA 之上再叠一层。",
-        "★ 当前未单列设备折旧与工装摊销；取得投资、寿命和产量后单独建模，并核对件价/机时费是否已含。",
+        "★ 有明确投资、有效寿命、生命周期需求及费率排除证据时可单列工装；设备折旧未独立建模。",
         "★ 外购件取交付价，已含供应商加工；不要再为它生成工序行，否则重复计价。",
     ):
         dr = note(ws1, dr, t)
@@ -971,9 +973,17 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
             parent_present = bool(candidates)
         counted = priced and not parent_present
         route_text, steps = route_for(lf["name"], lf["species"])
+        pa=at.get("attrs",{})
+        plan=route_overrides(pa) if gp["method"]=="M2" and not parent_present else None
+        if plan:
+            steps=[(x["process"],"加工",x["cycle"],"CUSTOM",1,x["cons"],x["yield"]) for x in plan]
+            route_text=" → ".join(x["process"] for x in plan)
         strength = route_strength(route_text)
         # 只有「材料成本」行（M2）才需要工序；交付价行不再生成工序
-        need_pdc = bool(counted and not gp["complete"] and strength == "Normal")
+        need_pdc = bool(counted and not gp["complete"] and (strength == "Normal" or plan))
+        tool_amount,tool_basis=tooling_cost(pa) if need_pdc else (0.0,"not modeled")
+        if not need_pdc and any(k in pa for k in ("tooling_investment_cny","tool_life_good_units","lifetime_demand_units")) and gp["method"]=="M2" and counted:
+            raise ValueError("Separate tooling needs a selected L0 route")
         values = [
             lf.get("source_path") or (lf["record_id"] if lf["record_id"] != lf["part"] else hierarchy_path(lf)), lf["part"], lf["name"], "参考件" if parent_present else "汇总件", func, cat,
             "Make" if gp["method"] == "M2" else "Buy",
@@ -1034,7 +1044,8 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
                        else None),
                       "qty_assumed": bool(lf.get("qty_assumed") or lf.get("qty_context_assumed")),
                       "id_assumed": bool(lf.get("id_assumed")),
-                      "process_attrs": at.get("attrs", {}),
+                      "process_attrs": at.get("attrs", {}), "process_plan":plan,
+                      "tooling_amount":tool_amount,"tooling_basis":tool_basis,
                       # ★ P0-4 三口径分离（不得合并成一个布尔）：
                       #   should_count = 应计入（业务选定的采购/成本边界，父口径下子件为 False）
                       #   priced       = 有有效价格（L/B/H 齐全）
@@ -1173,8 +1184,13 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
             raise ValueError("process scenario factors require process_scenario_basis")
         process_total([([0]*n, [step[-1] for step in p["steps"]], p["qty"])])
         for i, (proc, cat, cycle, rate_pid, ops, cons, yld) in enumerate(p["steps"], start=1):
+            custom=p["process_plan"][i-1] if p.get("process_plan") else None
+            pieces=custom["pieces"] if custom else 1
+            tool=p["tooling_amount"] if i==n else 0
+            tc=f'${P3["tooling_unit"]}{pr}'
+            pc=f'${P3["pieces"]}{pr}'
             yc=f'${P3["yld"]}{pr}'
-            common=f'ISNUMBER({yc}),{yc}>0,{yc}<=1'
+            common=f'ISNUMBER({yc}),{yc}>0,{yc}<=1,ISNUMBER({tc}),{tc}>=0,ISNUMBER({pc}),{pc}>=1,INT({pc})={pc}'
             if rate_pid is None:
                 kg=f"'2-BOM'!${B['netwt']}{p['row']}"
                 raw=f'{ref["PLATE_PRICE"]}*{kg}'
@@ -1182,9 +1198,9 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
                 rate_cell,rate_basis,cons_v=None,"外协：单价 × 基数 ÷ 良率",None
             else:
                 cc,rc,cv=(f'${P3[k]}{pr}' for k in ("cycle","rate","cons"))
-                raw=f'({cc}/3600*{rc}+{cv})'
+                raw=f'({cc}/3600*{rc}+{cv})/{pc}'
                 valid=f'AND({common},ISNUMBER({cc}),{cc}>0,ISNUMBER({rc}),{rc}>0,ISNUMBER({cv}),{cv}>=0)'
-                rate_cell,rate_basis,cons_v=f'={ref[rate_pid]}',f"1-Assumptions {rate_pid}",cons
+                rate_cell,rate_basis,cons_v=(custom["rate"],custom["source"],cons) if custom else (f'={ref[rate_pid]}',f"1-Assumptions {rate_pid}",cons)
             input_valid=f'=IFERROR({valid},FALSE)'
             direct=f'=IFERROR(IF(${P3["input_valid"]}{pr},{raw}/{yc},""),"")'
             chain=f'AND(${P3["input_valid"]}{pr},ISNUMBER(${P3["direct"]}{pr})'
@@ -1198,10 +1214,10 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
             ready=f'=IFERROR(OR(NOT(${P3["active"]}{pr}),AND(${P3["chain_valid"]}{pr},ISNUMBER(${P3["cumul"]}{pr}))),FALSE)'
             scene_amounts=[]
             for scenario,factor in factors.items():
-                scene_amounts.append(f'=IF(${P3["active"]}{pr},IF(${P3["ready"]}{pr},${P3["cumul"]}{pr}*\'2-BOM\'!${B["qty"]}{p["row"]}*{factor},""),0)' if i==n else None)
+                scene_amounts.append(f'=IF(${P3["active"]}{pr},IF(${P3["ready"]}{pr},(${P3["cumul"]}{pr}*{factor}+{tc})*\'2-BOM\'!${B["qty"]}{p["row"]},""),0)' if i==n else None)
             write_body(ws3,pr,[i,p["part"],proc,cat,"本件","subcontract" if rate_pid is None else "in-house",
-                cycle if rate_pid else None,"模板节拍" if rate_pid else "外协无节拍",rate_cell,rate_basis,
-                cons_v,yld,direct,cumul,"Y" if i==n else "",p["strength"],input_valid,chain_valid,active,ready,p["row"],*scene_amounts],"Scenario")
+                cycle if rate_pid else None,("任务工序证据" if custom else "模板节拍") if rate_pid else "外协无节拍",rate_cell,rate_basis,
+                cons_v,yld,direct,cumul,"Y" if i==n else "",p["strength"],input_valid,chain_valid,active,ready,p["row"],*scene_amounts,pieces,tool,p["tooling_basis"] if i==n else ""],"Scenario")
             for k in ("rate","cons","direct","cumul"):ws3[f"{P3[k]}{pr}"].number_format=MONEY
             pdc_rows.append(pr);pr+=1
     proc_last = pr - 1
@@ -1838,10 +1854,10 @@ def build(leaves: list[dict], out: Path, *, product: str = "Product",
          "2-BOM RESERVE 兼容零额行", "Calculated", "—", "MAT",
          "未知遗漏只披露；已含外购总成不得另计", ""),
         ("工装", "件价是否含工装由 Tooling In Price 承载；未明说时记 '?'；"
-                 "当前未单列工装摊销，不能宣称其已准确计入 MOH",
+                 "仅有单列工装证据且未包含在费率时，L0 终工序按有效寿命和生命周期需求摊销；缺数据不虚构",
          "2-BOM Tooling In Price", "Estimated", "中", "工装摊销",
          "缺什么：模具费报价、寿命模次", ""),
-        ("产量", "未取得年产量与生命周期产量，且未接入当前逐件成本公式；不展示产量敏感性数值",
+        ("产量", "生命周期需求可用于有证据的独立工装摊销；无采购阶梯/产量场景证据时不展示虚构影响额",
          "当前模型未包含产量驱动", "Unknown", "无", "折旧 / 摊销",
          "缺什么：项目产量规划", ""),
         ("价格基期", "目录逐行 Price Year 混合；未做跨年调整，不可声称全部同年可比",

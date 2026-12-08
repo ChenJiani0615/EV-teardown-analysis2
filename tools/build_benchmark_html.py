@@ -156,7 +156,9 @@ def parse_cost(book):
             else:
                 cycle=step.get('Cycle (s)');rate=step.get('Machine Rate');cons=step.get('Consumable')
                 valid_inputs=all(number(x) and x>0 for x in (cycle,rate)) and number(cons) and cons>=0 and valid_y
-                raw=cycle/3600*rate+cons if valid_inputs else None
+                pieces=step.get('Pieces per Cycle',1)
+                valid_inputs=valid_inputs and number(pieces) and pieces>=1 and int(pieces)==pieces
+                raw=(cycle/3600*rate+cons)/pieces if valid_inputs else None
             key=step.get('Source BOM Row') or step.get('Part No')
             prev=previous.get(key)
             valid=valid_inputs and number(direct) and direct>=0 and number(cumul) and cumul>=0
@@ -171,7 +173,9 @@ def parse_cost(book):
                 scene=[step.get('Process Amt '+k) for k in ('Low','Base','High')]
                 valid=valid and all(number(x) and x>=0 for x in scene) and scene[0]<=scene[1]<=scene[2]
                 valid=valid and number(source.get('Qty per Unit'))
-                if valid:valid=math.isclose(scene[1],cumul*source['Qty per Unit'],rel_tol=1e-9,abs_tol=1e-6)
+                tool=step.get('Separate Tooling per Good Unit',0)
+                valid=valid and number(tool) and tool>=0
+                if valid:valid=math.isclose(scene[1],(cumul+tool)*source['Qty per Unit'],rel_tol=1e-9,abs_tol=1e-6)
             previous[key]=(step['Step'],cumul,valid)
             if not valid:process_issues.append(f'Process row {row["row"]}: selected L0 incomplete; repair inputs, no implicit L2 fallback')
     process_valid=not process_issues
