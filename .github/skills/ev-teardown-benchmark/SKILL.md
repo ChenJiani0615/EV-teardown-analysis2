@@ -41,19 +41,21 @@ python .github/skills/ev-teardown-benchmark/scripts/part_table_check.py <清单.
 
 每个设计点写：本产品可核对事实 → 机制推断及替代解释 → 可比方案与适用条件 → 利弊 → 可验证启发。A/B/C 在撰写比较基准前实际查询获准本地案例和公开非敏感通用规格的 OEM/Tier-1 产品、技术资料或已验证应用；按 benchmark-sources.md 记录取证结果及失败原因，不能只凭模型先验直接填满。若检索不可用或无可比证据，仍交候选路线/阶段性对标，并在结论明示未经核验；结构门禁通过不等于工程验证通过。假设不能写成已证实结论，冷板投影面积与 TIM 接触面积是不同物理量，不能据面积不等判定互斥冷却路线；任何数量/质量/几何关系仅在有明确物理模型与边界时用于推断。比较列称“可比方案／比较基准”；单一案例不得写“业界通用”。区分产品实物、供应商资料、行业方案和模型先验；资料链接、发布时间、规格与产品适配性应可追溯。关键结论要能回到件号/照片/字段；质量、外包络体积、接口数不能单独证明内部流道、壁厚、耐压、螺钉数、工时或模具数量。参考 [benchmark-sources.md](./references/benchmark-sources.md)、[architecture-discovery.md](./references/architecture-discovery.md)、[output-template.md](./references/output-template.md)。
 
-对照片中**适用且可见**的接口面做表面特征检查。无照片或不适用时在台账注明原因、降低相关结论，不制造“无特征”记录。脚本的 `init` 建模板，`check` 验证真实照片路径与像素裁切框，`probe` 仅辅助判读：
+### Finding Discovery（四表前必须执行）
+按 [finding-discovery.md](./references/finding-discovery.md) 建立本次任务的本地照片索引、接口面、功能路径与 Finding 台账；不要读取历史产品标准答案代替本轮发现。所有照片先逐批看索引页，再打开适用关键接口面的原图；有价值的局部区域用原生像素裁切。复用 `surface_scan.py probe` 作周期性咨询而非功能分类。不能因无比例尺、质量低或无独立件号而忽略可见特征；不清晰就标无法判定。完整覆盖是执行要求，发现多少创新不设最低数量。三层 Finding（architecture/component/feature）均需检查，重要发现按物理机制和决策价值筛选，不按质量排序。用路径证据与替代解释核验宏观架构，按表面实际对合对象调用机理库，避免把一个纹理、一个材料或尺寸直接推成确定的设计意图。
 
 ```bash
-python .github/skills/ev-teardown-benchmark/scripts/surface_scan.py init --out <台账.csv>
-python .github/skills/ev-teardown-benchmark/scripts/surface_scan.py check --ledger <台账.csv>
+python .github/skills/ev-teardown-benchmark/scripts/surface_scan.py index --photos <本地原图目录> --out-dir <新的本地发现目录> --product-id <产品ID> --scope-id <范围ID>
+python .github/skills/ev-teardown-benchmark/scripts/surface_scan.py crop --discovery <发现目录> --photo-root <原图目录> --photo-id <Photo ID> --box <x0,y0,x1,y1>
+python .github/skills/ev-teardown-benchmark/scripts/surface_scan.py discovery-check --discovery <发现目录> --photo-root <原图目录>
 ```
 
-整份分析无照片时，用 `surface_scan.py init --out <台账.csv> --no-photo` 生成单行缺图记录，再运行 `check`；无需逐个填九个不可观察的面。
+index 后必须实际判读、填写台账，再运行 discovery-check；命令成功不等于照片已查看。无照片使用 `index --no-photo --reason <明确原因> --out-dir <发现目录>`（可同时传显式身份）；此时检查和后续门禁省略 --photo-root，仍需完成适用功能路径和三层分析。缺图、候选路线等限制写入 0-Scope。报告中每个高价值/观察到的 Finding 都必须对应实际编号行，使用 F001 等 Finding ID；不添加第五张分析表。台账及原图仅存获准本地环境。
 
 四表写完再运行门禁；它拒绝空表、空路线/条件/出处，核对 D 表的结构化前置步骤与顺序矛盾，并核对模型先验占比与结论披露。D 表顺序列用 `前置：无`、`前置：D01,D02` 或 `前置：未知；候选路线`。把本次被拆总成专属的车型、件号前缀写进一行一个 token 的文件，用 `--ref-sample` 防止本产品被写成比较基准；没有专属 token 时须人工核对该项：
 
 ```bash
-python .github/skills/ev-teardown-benchmark/scripts/benchmark_basis_check.py <四表.xlsx> --ref-sample <本产品-token.txt> --engineering-contract
+python .github/skills/ev-teardown-benchmark/scripts/benchmark_basis_check.py <四表.xlsx> --ref-sample <本产品-token.txt> --engineering-contract --finding-contract --discovery <发现目录> --photo-root <原图目录>
 ```
 
 结论按证据等级给，不把本产品的一处观察推广为行业规律。优先列能改变方案选择的补证项；表格完整格式与限制见 [output-template.md](./references/output-template.md)。
@@ -117,6 +119,6 @@ python tools/build_should_cost_workbook_v1x.py --bom <叶件.csv> --out <结果.
 ## 交付检查
 
 1. 核对件号、数量、层级和证据主表；每个事实/推断可回溯。
-2. 四表核对比较对象、来源、因果边界、工艺先后；运行适用的门禁；交付的 xlsx 与 md 源文件同源，不各自手改。
+2. 四表核对比较对象、来源、因果边界、工艺先后；新分析必须完成 Finding Discovery 台账与 --finding-contract 门禁，结构合规不代表发现质量通过；交付的 xlsx 与 md 源文件同源，不各自手改。
 3. 成本表核对每个实物件 Low/Base/High、计入层级、自动预留为零、`PPC=MAT+VA`、区间与透视闭合差；已选 L0 的每个必要工序必须有效，缺节拍/费率/上游累计时标工序未完成，不自动转 L2。BOM 单价手改无效后，核对对应工序已退出贡献。
 4. Should-Cost 生成后及每次编辑后，必须本地 Excel 完整重算并保存（COM CalculateFullRebuild 或 Excel 完整重算）；扫描错误格和缺缓存。HTML 正式 CLI 默认阻断缓存/关键数值校验失败；--allow-draft 仅用于带明确诊断标记的草稿，不能当正式交付。HTML 使用 tools/build_benchmark_html.py 读取 Excel；调用及展示 JSON 契约见 output-template.md。模型只写带行引用的英文洞察，不写 HTML/CSS/JS。仅对用户要求的交付物排版；PPT 图表与工作簿同口径。参考稿见 [ppt-template.md](./references/ppt-template.md)。
