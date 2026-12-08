@@ -120,6 +120,8 @@ Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图�
 
 ## 二、列内容规范
 
+正文先表达工程意义，保留结构化字段作为核验信息；统一遵循下文“语言编辑与交付可读性”。
+
 ### 1. 题目／一句话解释
 
 句式：**部件或位置 + 结构/材料/工艺特征 + 关键工程关系**
@@ -137,7 +139,7 @@ Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图�
 
 ### 2. 可比方案／比较基准
 
-**三段式，缺一段即不合格**：
+**三段式，缺一段即不合格**（第一段写自然语言描述的具体替代路线，第二段保留必要的结构化比较条件，第三段单列来源；使用 `<br>` 让长单元格分行，不拆坏 `｜` 分隔符与字段名称）：
 
 ```
 <具体路线>｜指标：<指标>；本品：<实际条件或未知>；基准：<对应条件或未知>；边界：<工况/规格/统计边界>；可比性：<直接可比/条件可比/不可比>｜<出处标注>
@@ -196,8 +198,7 @@ Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图�
 | **M0x 功率级封装形态：判定为 P?（列候选）**<br>清单无独立模块件号，但存在 TIM 3 件 0.107 kg，故功率级**存在**、封装形态待判。〔工程推断：中高〕 | 分立器件阵列（TO/SOT 单管，无基板，多件号分散）｜适用于中小功率、需灵活选型｜〔模型先验，未核验〕 | 本品：<相对该基准的条件化判断> | 本品：<相对该基准的条件化判断> | <四要素> |
 
 要点：
-- 题目里必须写清**四个维度各自的判定等级 + 该等级的置信度 + 该维度的上限**，
-  以及在各维度的候选等级里选了哪个、为什么。
+- 四个维度的完整判定、置信度、证据上限统一放在 0-Scope 的架构维度表；题目只写本行相关维度、设计特征及核心发现，并引用相应证据。不得在每个 A 表条目重复全部架构字段。
 - 基准列必须是**某一条具体替代路线**（如"模塑模块含绝缘基板"），不能写"传统方案"。
 - 若无法在两条候选间取舍，就拆成两行，各按条件化结论写，不要合成模糊的一行。
 
@@ -317,6 +318,39 @@ E3 + 可信度中 = 文档存在，但可能针对别的年款；E2 + 可信度�
 3. **哪些结论暂不成立、卡在哪项证据**。
 
 不要用"整体表现优秀""具有较强竞争力"这类无证据评价。
+
+## 七、语言编辑与交付可读性（新报告必做）
+
+目标读者是跨专业工程师和技术负责人，他们不一定读过原始 BOM、照片或成本模型。每个条目独立阅读时应知道：哪个部件/接口、采用什么设计、为什么值得关注、在哪些条件下有效、什么仍待确认。使用自然、完整、直接的工程语言；不要写成字段清单，也不要为了简洁牺牲证据。
+
+### 写作规则
+
+- **语言一致**：用户指定英文则英文正文和标题，指定中文则中文正文；未指定时短英文标题 + 中文正文。现有中文页签映射、比较字段名、证据标签、成本口径、D 表前置字段是机器接口，保持原样；不要求每句中英重复。技术专名和型号保持准确。
+- **题目先给发现**：短标题包含对象与关键设计特征，例如 “Ribbed bracket improves section stiffness” 仅在证据支持改善时使用；证据不足写 “Ribbed bracket for stiffness assessment”。题目后 1–2 句解释实物如何构成及关键关系，另行列证据；不在题目塞所有尺寸、编号或架构等级。
+- **优点/缺点各有侧重**：以“本品：”起始，优点说相对基准的潜在/已验证收益及其原因，缺点说对应代价或限制；未验证时用 may/could/is expected to（中文“可能/预计/待验证”）并明确条件。避免只写 Better thermal performance、Higher cost、High reliability，或倒过来评价基准。
+- **Insight 面向决策**：先写一项具体候选动作；再写物理或成本作用、适用条件、主要风险及可执行验证。可用 2–3 个短句表达，不强求一个句子同时塞六个字段。与优缺点列重复的机理不再完整复述；验证判据如缺目标要求，说明需先取得哪项限值。
+- **D 表按操作写**：动作列使用动词 + 对象 + 接口，例如 “Locate the bracket against the housing datum.”；前置、控制、缺陷、检查与证据各放对应列。不要用 “PCB+sensor+connector+bolt+cover assembly” 代替多个独立步骤。未知的工序不写成已测事实。
+- **证据与阅读层级**：在正文后用 `<br>` 分隔证据、必要参数、机器可读字段。保留现有 M/MAT/C/D、Fxxx、Record ID、原始单位、数量、精确数值、来源和不确定性。比较列的“指标/本品/基准/边界/可比性/调整/假设”、C 表“成本口径/成本引用/计算/缺口”、D 表“前置/依据/检查/首次安装”不改名、不删字段。不得把正文改成只有标签的字段串。
+- **术语与数字**：首次使用可能不熟悉的缩写给全称或短解释（如 thermal interface material (TIM)）；公认型号、工程单位不用强行展开。禁止用 w/、w/o、+、箭头、斜杠连续替代动词、介词或因果关系；正常数学公式、单位 CNY/kg、部件型号、文件引用允许。数字必须交代它是什么、分母和适用范围；不要新增数值或更换精度，不能将估算改为测量或确定结论。
+- **长度只是编辑目标**：一般标题 5–12 个英文词（中文同等简洁），正文每格 1–3 个完整句子；优点/缺点优先一到两句。必要的复杂技术信息可长于目标；完整源证据在本地台账或 MD 中保留。不能机械截断，不能为了凑字数删除可比性、来源或限制。
+
+### 四表改写示例（完全虚构的通用例句，非实物发现或产品标准答案）
+
+| 表 | 难读的写法 | 更清晰的工程表达 |
+|---|---|---|
+| A | Ribbed Al bracket + 4× bolt / better stiffness | The bracket uses ribs to reinforce the section and is attached by four bolts. The ribs may improve stiffness, depending on their geometry and the applied load. |
+| B | Polymer 25% GF / low mass / creep risk | The bracket uses a glass-fiber-reinforced polymer. Its lower material density may reduce mass, but long-term deformation must be checked at the actual operating temperature. |
+| C | 4×2.5=10 CNY / remove 2 pcs → -50% cost | The four components cost an estimated CNY 10 in total. Removing two may reduce material expenditure, but the replacement structure and assembly costs must be included before calculating net savings. |
+| D | Bracket+connector+fasteners assy; QC | Locate the bracket against the housing datum before installing the connector. Confirm clearance before fastening. Record independent operations and inspection steps on separate D rows when their controls or dependencies differ. |
+
+这些例句只演示语言。实际 A/B/C 仍分别保留比较列、优缺点主体、证据标签、成本来源和验证条件；D 仍按七列分开，不照抄虚构参数。英文示例中的潜在收益不升级为实测。把所有数字/单位/范围/置信度与初稿及原始来源核对一遍。
+
+### 编辑和检查顺序
+
+1. 完成实物证据、Finding、对标来源、成本及工序分析，形成事实与候选判断。
+2. 对源 Markdown 逐行重写：核对每格有明确主语、动作与因果关系，去掉跨列重复；阅读一遍优缺点是否确实评价本品。保持编号、引用、数值及边界不变。
+3. 导出 Excel 后运行既有门禁。其 `readability_warnings` 为非阻断编辑提示，定位可疑超长文字或符号/缩写堆砌；门禁不判定文字或工程意义的真实质量。逐条复核源 MD，必要时修改并重新导出；合理的公式、单位、引用、技术名称或长证据可保留。不要以告警数量为优化目标。
+4. Summary/HTML 仍使用实际行引用，优先自然完整的英文工程句，不直接复制比较基准的结构化标签。检查关键发现、风险和证据缺口有明确的决策意义。
 
 ## Engineering content within the existing columns
 Do not add a fifth analysis table or extra A/B/C/D columns. Put per-metric comparability plus adjustment/assumptions in the comparison cell. Put the evidence→choice→mechanism/alternative→benefit/penalty→target candidate→test/pass-criterion chain in the insight cell. A uses function/interfaces and minimum-part candidates; B states Function/Constraints/Objective/Free variables; C links existing Part/Opportunity IDs and the common Should-Cost model or states no numerical analysis; D keeps the dependency DAG and places handling/access/error-proofing/rework/inspection in current columns. Missing target data permits only a candidate. Run benchmark_basis_check.py with --engineering-contract --finding-contract (or --analysis-contract for an independent four-table check); add --should-cost for quantified C rows; its text checks do not certify engineering truth or require fixed words in every insight. Review the actual English mechanism, target fit, tradeoff and falsifiable check.

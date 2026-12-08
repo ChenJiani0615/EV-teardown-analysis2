@@ -75,6 +75,14 @@ class FourTableContractTests(unittest.TestCase):
         self.wb["C-Cost"]["E1"]="节省 20 元；成本口径：定性；缺口：quote"
         self.assertTrue(any("numerical cost claim" in e for e in self.check()))
 
+    def test_readability_advisory_does_not_change_analysis(self):
+        self.assertEqual(g.readability_warnings(self.wb),[])
+        self.wb["A-Mech"]["C1"]="本品：TIM + PCB + DBC + AMB + IPM / w/ clamp"
+        self.assertTrue(g.readability_warnings(self.wb))
+        self.assertEqual(self.check(),[])
+        self.wb["A-Mech"]["C1"]="本品：The bracket may improve stiffness at the specified load."
+        self.assertEqual(g.readability_warnings(self.wb),[])
+
     def test_duplicate_first_installation(self):
         self.wb["D-Process"].append(["D02","POS-A","close；首次安装：FIX-1","前置：D01；依据：seat first","check access","loose；检查：gauge","〔工程推断：synthetic〕"])
         self.assertTrue(any("already assigned" in e for e in self.check()))

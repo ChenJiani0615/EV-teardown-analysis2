@@ -61,7 +61,7 @@ index 后必须实际判读、填写台账，再运行 discovery-check；命令�
 python .github/skills/ev-teardown-benchmark/scripts/benchmark_basis_check.py <四表.xlsx> --ref-sample <本产品-token.txt> --engineering-contract --finding-contract --discovery <发现目录> --photo-root <原图目录> [--should-cost reports/<产品>_ShouldCost.xlsx]
 ```
 
-结论按证据等级给，不把本产品的一处观察推广为行业规律。优先列能改变方案选择的补证项；表格完整格式与限制见 [output-template.md](./references/output-template.md)。
+四表初稿完成后、导出 Excel 前必须按 output-template.md 的“语言编辑与交付可读性”完成一次逐行编辑：先说发现与工程意义，再说具体机制、条件和证据；同一表使用用户指定的正文语言（未指定时中文正文配短英文标题），保留门禁字段、编号和精确数值。严禁把 BOM 字段、缩写串、公式或标签串直接拼成分析文字。导出后查看门禁的 readability_warnings，并逐条判断是否需重写源 MD；必要的技术长文可保留，禁止为消除告警删数据。重新导出并复查工程与 Finding 门禁。结论按证据等级给，不把本产品的一处观察推广为行业规律。优先列能改变方案选择的补证项；表格完整格式与限制见 [output-template.md](./references/output-template.md)。
 
 四表 Markdown 源文件与 Excel 正式交付均保存在仓库根目录 reports/；中间数据和照片不放入交付目录，不上传真实结果。用短 ASCII 表名（`0-Scope`/`A-Mech`/`B-Material`/`C-Cost`/`D-Process`/`E-Conclusion`/`F-Requests`），中文长标题会被 31 字符截断并切开汉字：
 

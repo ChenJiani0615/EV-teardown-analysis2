@@ -390,6 +390,37 @@ def discovery_report_context(wb):
     return identity, rows, duplicates, " ".join(disclosure)
 
 
+def readability_warnings(wb):
+    """Advisory only: identify dense prose, not language quality or engineering truth."""
+    warnings=[]
+    sheets=find_bench_sheets(wb)+[s for s in PROCESS_SHEETS if s in wb.sheetnames]
+    for sheet in sheets:
+        for index,row in enumerate(wb[sheet].iter_rows(values_only=True),1):
+            if not row or not ROW_ID.match(str(row[0] or "")):continue
+            # Comparison/metadata cells deliberately retain structured fields.
+            is_process=sheet in PROCESS_SHEETS
+            columns=(1,2,4,5) if is_process else (0,2,3,4)
+            for j in columns:
+                if j>=len(row) or not isinstance(row[j],str):continue
+                original=row[j]
+                # Exclude machine-readable metadata, citations and ordinary measurement units.
+                value=re.sub(r"〔[^〕]*〕|【[^】]*】","",original)
+                value=re.split(r"(?:^|[；;\n])\s*(?:成本口径|成本引用|计算|缺口|首次安装|检查)\s*[:：]",value,maxsplit=1)[0]
+                value=re.sub(r"\b(?:CNY|RMB|USD|EUR|W|kW|g|kg|mm|m|J|N|MPa|K|h|s|pc|pcs)/(?:kg|g|mm|m|K|h|s|pc|pcs|unit)\b","",value,flags=re.I)
+                reasons=[]
+                cjk=len(re.findall(r"[\u3400-\u9fff]",value))
+                words=len(re.findall(r"\b[A-Za-z]+(?:-[A-Za-z]+)*\b",value))
+                if cjk>240 or words>100 or len(value)>1100:
+                    reasons.append("long narrative; review repetition and separate evidence")
+                if len(re.findall(r"(?:\bw/\b|\bw/o\b|(?<!\w)w/|\+|→|⇒|/)",value))>=4:
+                    reasons.append("dense symbols; express relationships in complete sentences")
+                if re.search(r"(?:\b[A-Z]{2,8}\b[\s,+/&-]+){4}\b[A-Z]{2,8}\b",value):
+                    reasons.append("dense acronym sequence; clarify unfamiliar terms")
+                if reasons:
+                    warnings.append(f"{sheet}:{index} column {j+1}: "+"; ".join(reasons))
+    return warnings
+
+
 def main() -> int:
     global REF_TOKEN_RE
     ap = argparse.ArgumentParser(
@@ -493,10 +524,12 @@ def main() -> int:
             issues.append("0-Scope must disclose Finding Discovery coverage and limitations")
         if discovery_stats.get("limitations") and not re.search(r"Finding Discovery\s*[:：]\s*LIMITED\b",disclosure,re.I):
             issues.append("0-Scope must label Finding Discovery: LIMITED when evidence has limitations")
+    editorial=readability_warnings(wb)
     wb.close()
 
     ok = not issues
-    result = {"ok": ok, "issues": issues, "stats": stats, "sheets": bench_sheets}
+    result = {"ok": ok, "issues": issues, "stats": stats, "sheets": bench_sheets,
+              "readability_warnings": editorial}
     if args.json:
         data = json.dumps(result, ensure_ascii=False, indent=2)
         if args.out:
@@ -509,6 +542,8 @@ def main() -> int:
         print(f"通过: {'YES' if ok else 'NO'}")
         for issue in issues:
             print("  ✗", issue)
+        for warning in editorial:
+            print("  READABILITY REVIEW (non-blocking):",warning)
         if ok:
             print("基准列全部合规：三段式完整、出处合法、无参照样本污染。")
             if args.analysis_contract or args.finding_contract:
