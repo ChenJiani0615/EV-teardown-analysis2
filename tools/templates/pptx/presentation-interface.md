@@ -1,6 +1,6 @@
 # PPT data and narrative interface (stage 2, opt-in development)
 
-The approved Excel workbooks are the single source of truth. No historical presentation, product-specific script, or default example dataset is an input. Do not invoke the old deck builders for a new report. The opt-in editable PPTX review renderer is implemented; final visual and semantic acceptance gates remain pending. Excel/Markdown remain the default deliverables and HTML is unchanged.
+The approved Excel workbooks are the single source of truth. No historical presentation, product-specific script, or default example dataset is an input. Do not invoke the old deck builders for a new report. The opt-in editable PPTX review renderer and saved-file quality gate are implemented. Target PowerPoint visual review and engineering approval remain required. Excel/Markdown remain the default deliverables and HTML is unchanged.
 
 ## 1. Prepare the machine-owned data
 
@@ -65,9 +65,25 @@ The new renderer starts with a fresh PowerPoint package. It uses the clean templ
 - Missing photos are explicit missing regions. No default example content, arbitrary shape ID operations, copied historical images, or unverified vehicle specs.
 - `Benchmark.manifest.json` binds the deck to the source data hash, PPTX hash, page/section/source row coverage, cell refs, metrics, image hashes and chosen font. This is a local review artifact; do not publish real business data. Output and manifest are not overwritten without `--overwrite`.
 
-Basic renderer checks: all eight sections in order, source rows represented, shape bounds, successful PPTX reopen and no unresolved placeholders in slide XML. These do not establish collision-free layouts for all inputs, semantic factuality, or PowerPoint visual fidelity on another workstation. Review in PowerPoint, check every page and verify references before delivery. Independent automated visual/overlap/semantic checks and real-product acceptance are next-stage work.
+Basic renderer checks: all eight sections in order, source rows represented, shape bounds, successful PPTX reopen and no unresolved placeholders in slide XML. These do not establish collision-free layouts for all inputs, semantic factuality, or PowerPoint visual fidelity on another workstation. Review in PowerPoint, check every page and verify references before delivery. Run the independent saved-file gate below. Real-product acceptance and target PowerPoint visual review remain pending.
 
-## 5. Synthetic regression
+## 5. Mandatory saved-PPTX quality gate (opt-in PPT workflow)
+
+After generation, run the gate against the exact saved deck, source workbooks, prose plan and renderer manifest:
+
+```powershell
+python tools/validate_presentation.py --benchmark reports/task/Benchmark.xlsx --should-cost reports/task/Should-Cost.xlsx --data reports/task/presentation-data.json --plan reports/task/presentation-plan.json --pptx reports/task/Benchmark.pptx --manifest reports/task/Benchmark.manifest.json --out reports/task/Benchmark.quality.json
+```
+
+A nonzero exit code and FAIL block PPT handoff. The report includes error codes, slide numbers/shape names where applicable, and source/data/plan/deck hashes. Fix the underlying source, plan or generator, regenerate and rerun. Do not edit or re-sign the manifest to bypass a check. Explicit --overwrite only for a same-task quality report update.
+
+The validator reads the actual saved deck: re-extracts source data, checks identities and snapshot hashes, section/row coverage and visible row IDs; checks native chart caches and embedded XLSX values against source metrics; checks approved image pixels, slots, aspect ratios and crop; scans slide/text/table geometries, explicit font size, measured line widths/heights and foreground rectangle intersections (background cards intentionally contain their contents). It also reconstructs expected page/package XML using the same validated current plan and deterministic renderer, compares package parts including relationships, master/layout/notes/metadata and embedded chart workbooks, and detects unexpected or missing content even when the manifest PPTX hash has been changed. Workbook creation/modification timestamps may vary. This strict conformance check is not an independent evaluation of the generator's engineering reasoning or a generic validator of manually edited decks.
+
+STRUCTURAL_PASS_REVIEW_REQUIRED is the strongest automated result. It does NOT mean release approval. Partial cost, quantity assumptions and missing images remain warnings. An explicitly requested unavailable-cost review draft must contain no machine-generated cost charts. Native text dimensions are estimates using installed fonts and OOXML geometry; the gate does not run PowerPoint, inspect raster pixels for clipping, or prove visual appearance across rendering engines. Run on the generating workstation with the same fonts and code version. Direct PPTX edits (including PowerPoint resaving/reformatting) may change hashes or package conformance: revise the source/plan, regenerate and validate rather than blessing manual mutations.
+
+Before formal use: recalculate/save Excel, visually inspect every slide in the target PowerPoint including chart labels, text and missing images, verify engineering claims and cost boundary against source, obtain human approval. The quality report is not a signed engineering release. Keep all business inputs and quality reports in the local task directory.
+
+## 6. Synthetic regression
 
 ```powershell
 python tests/test_presentation_renderer.py
@@ -75,3 +91,12 @@ python tests/test_presentation_renderer.py --demo-dir reports/ppt-render-demo
 ```
 
 The test suite generates compact and dense synthetic source workbooks and presentation plans; these are not a default production input. Dense fixture covers 50 analysis rows, 10 functional domains, an oversized Insight and process step, partial pricing and assumed quantity; missing photos stay explicit. Tests also cover repeated card/grid pagination, Chinese text, source mismatch, no-overwrite and unavailable-cost draft behavior.
+
+
+Run the corruption regression:
+
+```powershell
+python tests/test_presentation_quality.py
+```
+
+Positive tests include compact/dense decks, Chinese text and explicitly unavailable-cost drafts. Negative tests alter saved decks (with rehashed manifests) to exercise geometry, identity, row coverage, stale input, chart cache/embedded workbook mismatch, image substitution, extra package data and forged manifests.
