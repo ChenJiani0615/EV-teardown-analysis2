@@ -14,7 +14,7 @@ description: "从汽车电子总成拆解照片、零件清单和工程资料做
 | 数据质量、质量占比、父子件或字段核对 | 清单核查 | 核查结果与问题清单 |
 | 工程对标和设计启发 | 四表分析 | xlsx（一页签一表）+ Markdown 源文件 |
 | 单件或总成成本、敏感性、降本 | Should-Cost | 可复算 xlsx |
-| 汇报 | 先确定所需分析，再按固定模板排版 | Excel + Markdown；HTML 与 PPTX 暂停生成和开发 |
+| 汇报 | 先确定所需分析，再按固定模板排版 | Excel + Markdown；HTML 暂停，PPTX 仅按用户明确要求开展原型开发 |
 
 已有资料能确定对象时直接工作。车型、年款、配置、桥位、总成边界中缺少某项，记录未知及受影响的结论；只有它阻止计算或识别时才询问。无照片可做清单与价格分析，无报价可做明确标注的估算。输入和输出不要求同时包含四表与 Should-Cost。
 
@@ -126,4 +126,8 @@ python tools/build_should_cost_workbook_v1x.py --bom <叶件.csv> --out reports/
 1. 核对件号、数量、层级和证据主表；每个事实/推断可回溯。
 2. 四表核对比较对象、来源、因果边界、工艺先后；新分析必须完成 Finding Discovery 台账与 --finding-contract 门禁，结构合规不代表发现质量通过；交付的 xlsx 与 md 源文件同源，不各自手改。
 3. 成本表核对每个实物件 Low/Base/High、计入层级、自动预留为零、`PPC=MAT+VA`、区间与透视闭合差；已选 L0 的每个必要工序必须有效，缺节拍/费率/上游累计时标工序未完成，不自动转 L2。BOM 单价手改无效后，核对对应工序已退出贡献。
-4. Should-Cost 生成后及每次编辑后，必须本地 Excel 完整重算并保存（COM CalculateFullRebuild 或 Excel 完整重算）；扫描错误格和缺缓存。核对 BOM、VA、PPC、M5 占比、零额预留及数量假设。HTML/PPTX 暂停生成及开发，保留旧代码和导出接口，不作为本阶段验收或默认交付。
+4. Should-Cost 生成后及每次编辑后，必须本地 Excel 完整重算并保存（COM CalculateFullRebuild 或 Excel 完整重算）；扫描错误格和缺缓存。核对 BOM、VA、PPC、M5 占比、零额预留及数量假设。HTML 暂停；PPTX 仅按用户明确要求开展原型开发，保留历史代码，不作为本阶段默认交付。
+
+
+## PPT 原型开发（仅用户明确要求时）
+当前默认交付仍为 Excel/Markdown，HTML 暂停。PPT 已建立无历史产品内容的空白版式及 Excel → presentation-data.json → presentation-plan.json 的独立内容接口；按 [presentation-interface.md](../../../tools/templates/pptx/presentation-interface.md) 执行提取、英文编辑和计划验收。严禁复制历史成品 PPT、使用旧产品专属脚本或默认示例数据作为本次正文。未开发完成的通用渲染器及视觉校验不得宣称正式 PPTX 已可交付。
