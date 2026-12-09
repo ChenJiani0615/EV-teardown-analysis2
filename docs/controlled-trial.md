@@ -1,6 +1,6 @@
 # AI Benchmark 受控试用
 
-本开发分支包含身份、工序完整性、P0 成本口径与 Finding Discovery 改进；真实业务复验仍需本地执行。保留四表、七表 v1x、M1–M5 与 Low/Base/High；HTML 与 PPTX 暂停生成及开发；当前只验收 Excel 和 Markdown。
+本开发分支包含身份、工序完整性、P0 成本口径与 Finding Discovery 改进；真实业务复验仍需本地执行。保留四表、七表 v1x、M1–M5 与 Low/Base/High；HTML 暂停；PPTX 仅用户明确要求时开展审阅稿开发与独立质量检查，默认正式交付仍只验收 Excel 和 Markdown。
 
 ## 安装检查
 
@@ -31,7 +31,7 @@ Product ID: <本次获准产品身份>
 Scope ID: <本次明确分析范围>
 ```
 
-2. 按 Skill 的 Finding Discovery 阶段索引原图、逐页预览并按每批最多 10 张原图复核（复杂图缩小批次），逐图/逐批保存现有 CSV 台账并自动继续；中断后复用同一发现目录，以 photo-index.csv 的 pending 和 DETAIL-PENDING 队列续跑，不重新 index。全部待办清空或真实不可访问的限制已披露后，还原功能路径并填写三层发现台账。运行 discovery-check；联合交付时先生成并重算 Should-Cost，再撰写 C 表。四表完成后执行 --engineering-contract --finding-contract（带发现目录及原图目录；无图显式说明），量化 C 行附 --should-cost 指向同范围已重算工作簿。仅在本地保留证据；结构通过不代替工程复核。通过正式 CLI 生成两本工作簿；显示名称与身份字段独立：
+2. 按 Skill 的 Finding Discovery 阶段索引原图、逐页预览并按每批最多 10 张原图复核（复杂图缩小批次），逐图/逐批保存现有 CSV 台账并自动继续；中断后复用同一发现目录，以 photo-index.csv 的 pending 和 DETAIL-PENDING 队列续跑，不重新 index。全部待办清空或真实不可访问的限制已披露后，还原功能路径，先登记三层候选，再独立评估工程价值与机制证据；对 high/low 候选保留优先补证，按 finding-discovery.md 的 Reason 三标签记录，并做适用专业复审。运行 discovery-check；联合交付时先生成并重算 Should-Cost，再撰写 C 表。四表完成后执行 --engineering-contract --finding-contract（带发现目录及原图目录；无图显式说明），量化 C 行附 --should-cost 指向同范围已重算工作簿。仅在本地保留证据；结构通过不代替工程复核。通过正式 CLI 生成两本工作簿；显示名称与身份字段独立：
 
 ```powershell
 python tools/export_report.py <approved-benchmark.md> --xlsx reports/<task>/Benchmark.xlsx --alias-names
@@ -40,7 +40,7 @@ python tools/build_should_cost_workbook_v1x.py --bom <approved-bom.csv> --attrs 
 
 3. 新任务 M5 使用 --strict-m5 和结构化 M5 Model / M5 Breakdown；完整拆解不设置比例预留，遗漏物料有证据才另列。观察公司模型是否主动识别缺价/弱匹配/高影响项，查询本地目录，再按获准的公开非敏感规格取证或给有推导的任务级 M5，回填并重跑。不能把常规补价全部交回用户，也不能把单次估算写入永久价格目录。工程师核查四表的机制、目标适配、代价、证据与验证条件；结构门禁不能代替这项复核。
 4. 用本地 Excel 完整重算并保存。检查选定的 L0 工序逐行有效、BOM 与工序贡献边界一致、VA/PPC 三场景和缺价状态。缺必要节拍/费率/上游累计须是工序未完成，不能吞成零或自动改走 L2。BOM 单价失效时，对应已生成工序不再贡献 PDC。
-5. 本阶段交付仅 reports/<task>/Benchmark.md、Benchmark.xlsx、Should-Cost.xlsx（按实际分析范围选择）。Markdown 源文件使用 Benchmark.md 名称；不同任务分目录，显式 --overwrite 才更新同任务工作簿。核对两本 Excel 身份和范围、成本公式及门禁、数量暂估、材料分层闭合、Finding 与四表内容；HTML/PPTX 均暂缓。
+5. 本阶段交付仅 reports/<task>/Benchmark.md、Benchmark.xlsx、Should-Cost.xlsx（按实际分析范围选择）。Markdown 源文件使用 Benchmark.md 名称；不同任务分目录，显式 --overwrite 才更新同任务工作簿。核对两本 Excel 身份和范围、成本公式及门禁、数量暂估、材料分层闭合、Finding 与四表内容；HTML 暂缓，PPTX 单独按用户明确要求测试。
 
 ## 工程师反馈与公开报告边界
 

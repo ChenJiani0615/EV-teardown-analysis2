@@ -50,7 +50,7 @@ class DiscoveryTests(unittest.TestCase):
         fs=self.read("findings.csv",scan.FINDING_FIELDS)
         for r in fs:
             r.update({"Status":"no-finding","Reason":"no separate innovation in synthetic fixture","Evidence":"synthetic drawing"})
-        fs[2].update({"Status":"finding","Priority":"high","Confidence":"medium","Record IDs":"POS-1","Observation":"raised rib","Interface":"support face","Photo IDs":"P0001","Surface IDs":ss[7]["Surface ID"],"Path IDs":"H003","Evidence":"synthetic crop","Problem":"deflection","Mechanism":"candidate section stiffness","Alternative":"manufacturing feature","Benefit":"potential stiffness","Trade-off":"extra material","Verification":"load test","Report Rows":"M01","Reason":""})
+        fs[2].update({"Status":"finding","Priority":"high","Confidence":"medium","Record IDs":"POS-1","Observation":"raised rib","Interface":"support face","Photo IDs":"P0001","Surface IDs":ss[7]["Surface ID"],"Path IDs":"H003","Evidence":"synthetic crop","Problem":"deflection","Mechanism":"candidate section stiffness","Alternative":"manufacturing feature","Benefit":"potential stiffness","Trade-off":"extra material","Verification":"load test","Report Rows":"M01","Reason":"价值维度：性能、制造；影响链：凸筋截面可能影响支撑刚度和加工成本；处置：入表；复核：机械/制造"})
         self.write("findings.csv",scan.FINDING_FIELDS,fs)
 
     def check(self,report_rows=None):
@@ -86,6 +86,85 @@ class DiscoveryTests(unittest.TestCase):
         self.write("findings.csv",scan.FINDING_FIELDS,fs)
         self.assertTrue(any("not assessed" in e for e in self.check()))
 
+    def test_finding_value_confidence_and_backlog(self):
+        self.valid()
+        fs=self.read("findings.csv",scan.FINDING_FIELDS)
+        # A tiny feature on a potential high-risk interface must not be dropped
+        # merely because the physical purpose is still unverified.
+        fs[2].update({"Status":"candidate","Priority":"high","Confidence":"low",
+                      "Report Rows":"",
+                      "Mechanism":"unverified surface interaction",
+                      "Benefit":"potential reliability risk control",
+                      "Trade-off":"unknown cost until manufacturing is checked",
+                      "Verification":"inspect matching surface and test cyclic contact",
+                      "Reason":"价值维度：可靠性、制造；影响链：局部接触形状可能改变受载界面和热循环磨损；处置：优先补证；复核：热管理/制造（待核验）"})
+        self.write("findings.csv",scan.FINDING_FIELDS,fs)
+        self.assertEqual(self.check({}),[])
+        issues,stats=scan.validate_discovery(self.disc,self.photos,{})
+        self.assertEqual(issues,[])
+        self.assertEqual(stats["candidate_records"],1)
+        self.assertEqual(stats["high_pending_count"],1)
+        self.assertEqual(stats["high_pending_ids"],["F003"])
+        self.assertEqual(stats["triage_counts"]["优先补证"],1)
+        self.assertEqual(stats["value_axis_counts"]["可靠性"],1)
+        self.assertTrue(stats["limitations"])
+        # Do not require the agent to assert an unsupported four-table insight.
+        fs[2]["Report Rows"]="M01"
+        self.write("findings.csv",scan.FINDING_FIELDS,fs)
+        self.assertTrue(any("cannot claim formal report row" in e for e in self.check({"M01":"M01 F003 candidate"})))
+        fs[2]["Report Rows"]=""
+        fs[2]["Reason"]="价值维度：可靠性；影响链：局部接触可能改变载荷分布；处置：保留观察"
+        self.write("findings.csv",scan.FINDING_FIELDS,fs)
+        self.assertTrue(any("high priority cannot be deferred" in e for e in self.check()))
+        fs[2]["Priority"]="normal"
+        self.write("findings.csv",scan.FINDING_FIELDS,fs)
+        self.assertEqual(self.check(),[])
+
+    def test_triage_reason_contract(self):
+        self.valid()
+        fs=self.read("findings.csv",scan.FINDING_FIELDS)
+        for reason,phrase in (
+            ("","missing or repeated 价值维度"),
+            ("价值维度：未知；影响链：局部接触可能改变压紧力分布；处置：入表","invalid engineering value axes"),
+            ("价值维度：可靠性；影响链：未知；处置：入表","Impact Chain"),
+            ("价值维度：可靠性；影响链：局部接触可能改变压紧力分布；处置：自动评分","invalid triage action"),
+            ("价值维度：可靠性；影响链：局部接触可能改变压紧力分布；处置：入表；价值维度：制造","missing or repeated 价值维度"),
+        ):
+            fs[2]["Reason"]=reason
+            self.write("findings.csv",scan.FINDING_FIELDS,fs)
+            self.assertTrue(any(phrase in x for x in self.check()),reason)
+        fs[2]["Reason"]="价值维度：可靠性；影响链：局部接触可能改变压紧力分布；处置：入表"
+        fs[2]["Report Rows"]=""
+        self.write("findings.csv",scan.FINDING_FIELDS,fs)
+        self.assertTrue(any("triage=入表 requires mapped report row" in x for x in self.check()))
+
+    def test_pending_original_photo_blocks_complete_discovery(self):
+        self.valid()
+        photos=self.read("photo-index.csv",scan.PHOTO_FIELDS)
+        photos[1]["Reason"]="DETAIL-PENDING: verify flange interface on original photo"
+        self.write("photo-index.csv",scan.PHOTO_FIELDS,photos)
+        self.assertTrue(any("unresolved DETAIL-PENDING" in x for x in self.check()))
+        photos[1]["Reason"]=""
+        photos[0]["Reason"]="DETAIL-PENDING: marker not cleared despite detail status"
+        self.write("photo-index.csv",scan.PHOTO_FIELDS,photos)
+        self.assertTrue(any("unresolved DETAIL-PENDING" in x for x in self.check()))
+        photos[0]["Reason"]=""
+        self.write("photo-index.csv",scan.PHOTO_FIELDS,photos)
+        self.assertEqual(self.check(),[])
+
+    def test_ordinary_high_confidence_finding_may_be_normal_priority(self):
+        self.valid()
+        fs=self.read("findings.csv",scan.FINDING_FIELDS)
+        fs[2]["Priority"]="normal"
+        fs[2]["Confidence"]="high"
+        fs[2]["Report Rows"]=""
+        fs[2]["Reason"]="价值维度：成本；影响链：普通装饰凸筋对可测试的工序成本影响较小；处置：保留观察"
+        self.write("findings.csv",scan.FINDING_FIELDS,fs)
+        self.assertEqual(self.check(),[])
+        fs[2]["Reason"]="价值维度：成本；影响链：普通装饰凸筋对可测试的工序成本影响较小；处置：入表"
+        self.write("findings.csv",scan.FINDING_FIELDS,fs)
+        self.assertTrue(any("requires mapped report row" in x for x in self.check()))
+
     def test_workbook_final_gate(self):
         self.valid()
         wb=Workbook(); ws=wb.active;ws.title="0-Scope"
@@ -107,6 +186,44 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIn("scope_id mismatch",r.stdout)
         r=subprocess.run(cmd[:5],capture_output=True,text=True,encoding="utf-8")
         self.assertNotEqual(r.returncode,0)
+
+    def test_high_priority_backlog_disclosed_in_scope(self):
+        self.valid()
+        fs=self.read("findings.csv",scan.FINDING_FIELDS)
+        fs[2].update({
+            "Status":"candidate","Priority":"high","Confidence":"low",
+            "Report Rows":"","Mechanism":"unverified geometry-to-load link",
+            "Verification":"reinspect contact and test loading",
+            "Reason":"价值维度：可靠性、制造；影响链：局部形貌可能改变受力接触以及装配顺序；处置：优先补证；复核：机械/制造待验证"
+        })
+        self.write("findings.csv",scan.FINDING_FIELDS,fs)
+        wb=Workbook();ws=wb.active;ws.title="0-Scope"
+        ws.append(["Product ID: SYN"]);ws.append(["Scope ID: fixture"])
+        ws.append(["Finding Discovery: LIMITED; 13 indexed; synthetic candidate unverified"])
+        for name,rid in [("A-Mech","M01"),("B-Material","MAT01"),("C-Cost","C01")]:
+            ws.append([rid+" 检索：synthetic fixture; test only; baseline not verified"])
+            insight="Review engineering applicability."
+            if rid=="C01":insight+="；成本口径：定性；缺口：test fixture lacks alternative cost"
+            wb.create_sheet(name).append([rid+" synthetic", "alternative fixture｜指标：load；本品：synthetic；基准：unknown；边界：unknown；可比性：不可比｜〔模型先验，未核验〕", "本品：candidate benefit", "本品：possible extra cost", insight])
+        wb.create_sheet("D-Process").append(["D01","fixture","locate","前置：无；依据：synthetic drawing","depth check","misalignment；检查：gauge","〔工程推断〕"])
+        wb.create_sheet("E-Conclusion").append(["主要来自模型先验，未经核验"])
+        path=self.root/"pending.xlsx";wb.save(path)
+        cmd=[sys.executable,str(SCRIPTS/"benchmark_basis_check.py"),str(path),
+             "--engineering-contract","--finding-contract","--discovery",str(self.disc),
+             "--photo-root",str(self.photos),"--json"]
+        r=subprocess.run(cmd,capture_output=True,text=True,encoding="utf-8")
+        self.assertNotEqual(r.returncode,0)
+        self.assertIn("Finding Backlog",r.stdout)
+        ws.append(["Finding Backlog: high-pending=1; next: reinspect the contact face"])
+        wb.save(path)
+        r=subprocess.run(cmd,capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+        ws["A4"]="Finding Backlog: high-pending=2; next: mismatched count"
+        wb.save(path)
+        r=subprocess.run(cmd,capture_output=True,text=True,encoding="utf-8")
+        self.assertNotEqual(r.returncode,0)
+        self.assertIn("Finding Backlog: high-pending=1",r.stdout)
+        wb.close()
 
     def test_no_photo_path(self):
         directory=self.root/"without-photos"

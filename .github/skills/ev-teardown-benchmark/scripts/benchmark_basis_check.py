@@ -514,6 +514,14 @@ def main() -> int:
             issues.append("0-Scope must disclose Finding Discovery coverage and limitations")
         if discovery_stats.get("limitations") and not re.search(r"Finding Discovery\s*[:：]\s*LIMITED\b",disclosure,re.I):
             issues.append("0-Scope must label Finding Discovery: LIMITED when evidence has limitations")
+        high_pending = discovery_stats.get("high_pending_count",0)
+        if high_pending:
+            # Preserve important low-confidence hypotheses without pushing them
+            # into a formal four-table conclusion. Backlog count+next action
+            # must remain visible to the engineer in the existing 0-Scope.
+            m = re.search(r"Finding Backlog\s*[:：]\s*high-pending\s*=\s*(\d+)\s*[；;]\s*(?:next|下一步|补证)\s*[:：]\s*(\S[^；;]*)",disclosure,re.I)
+            if not m or int(m[1])!=high_pending or not m[2].strip():
+                issues.append(f"0-Scope must disclose Finding Backlog: high-pending={high_pending}; next: <verification gap>")
     editorial=readability_warnings(wb)
     wb.close()
 

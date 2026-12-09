@@ -431,6 +431,31 @@ LEVELS = ("architecture","component","feature")
 DOMAINS = ("thermal","electrical","load","assembly")
 
 
+# Finding Value Triage v2: uses the existing Reason column, no extra sheet
+# and no speculative value scoring. These machine labels are intentionally
+# independent from the report's presentation language.
+FINDING_VALUE_AXES = ("性能","可靠性","成本","制造","架构","可迁移性","差异化")
+FINDING_TRIAGE = ("入表","优先补证","保留观察")
+
+
+def _finding_triage(reason):
+    result = {}
+    for key in ("价值维度","影响链","处置"):
+        found = re.findall(r"(?:^|[；;\n])\s*"+re.escape(key)+r"\s*[:：]\s*([^；;\n]+)", reason)
+        if len(found)!=1:
+            return None, f"missing or repeated {key} in Reason"
+        result[key]=found[0].strip()
+    axes = [a.strip() for a in re.split(r"[,，、/]",result["价值维度"]) if a.strip()]
+    if not axes or len(axes)!=len(set(axes)) or any(a not in FINDING_VALUE_AXES for a in axes):
+        return None, "invalid engineering value axes"
+    impact=result["影响链"]
+    if len(impact)<10 or impact.lower() in ("unknown","none","n/a") or impact in ("未知","待确认","不清楚","需要验证"):
+        return None, "Impact Chain must describe a concrete possible engineering effect"
+    if result["处置"] not in FINDING_TRIAGE:
+        return None, "invalid triage action"
+    return {"axes":axes,"impact":impact,"action":result["处置"]}, ""
+
+
 def _csv_write(path, fields, rows):
     with path.open("w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=fields)
@@ -615,8 +640,12 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
                     if r["Status"]!="unreadable":
                         issues.append(f"{r['Photo ID']}: original image unreadable")
         detail=set()
+        pending_detail=[]
         for r in photos:
             pid=r["Photo ID"]; status=r["Status"]
+            if "DETAIL-PENDING" in r["Reason"].upper():
+                pending_detail.append(pid)
+                issues.append(f"{pid}: unresolved DETAIL-PENDING original-photo review; cannot finalize discovery")
             if status not in ("overview-reviewed","detail-reviewed","excluded","unreadable"):
                 issues.append(f"{pid}: photo not triaged")
             elif status in ("overview-reviewed","detail-reviewed"):
@@ -683,6 +712,11 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
             issues.append("All three discovery levels must be assessed")
         mapped_surfaces=set()
         linked=0
+        value_counts={k:0 for k in FINDING_VALUE_AXES}
+        triage_counts={k:0 for k in FINDING_TRIAGE}
+        high_pending=[]
+        candidates=0
+        high_total=0
         for r in findings:
             fid=r["Finding ID"]; st=r["Status"]
             if st not in ("finding","candidate","no-finding","not-applicable"):
@@ -698,6 +732,27 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
                 continue
             if r["Priority"] not in ("high","normal") or r["Confidence"] not in ("high","medium","low"):
                 issues.append(f"{fid}: explicit priority/confidence required")
+            triage, triage_problem = _finding_triage(r["Reason"])
+            if triage_problem:
+                issues.append(f"{fid}: {triage_problem}")
+            else:
+                action=triage["action"]
+                triage_counts[action]+=1
+                for axis in triage["axes"]:value_counts[axis]+=1
+                if r["Priority"]=="high" and action=="保留观察":
+                    issues.append(f"{fid}: high priority cannot be deferred as mere observation")
+                targets=_ids(r["Report Rows"])
+                if action=="入表" and not targets:
+                    issues.append(f"{fid}: triage=入表 requires mapped report row")
+                if action in ("优先补证","保留观察") and targets:
+                    issues.append(f"{fid}: triage={action} cannot claim formal report row")
+                if action=="保留观察" and r["Priority"]!="normal":
+                    issues.append(f"{fid}: retain-only requires normal priority")
+                if action=="优先补证":
+                    limitations.append(f"{fid}: unresolved high-impact or unclear engineering hypothesis")
+                    if r["Priority"]=="high":high_pending.append(fid)
+            if r["Priority"]=="high":high_total+=1
+            if st=="candidate":candidates+=1
             fields=("Record IDs","Observation","Interface","Evidence","Problem","Mechanism","Alternative","Benefit","Trade-off","Verification")
             if not all(r[k] for k in fields):
                 issues.append(f"{fid}: incomplete observation-to-mechanism chain")
@@ -712,8 +767,6 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
             if st=="finding" and r["Level"]=="feature" and no_photo:
                 issues.append(f"{fid}: cannot assert an observed visual feature without photos")
             targets=_ids(r["Report Rows"])
-            if not targets and (r["Priority"]=="high" or st=="finding" or not r["Reason"]):
-                issues.append(f"{fid}: high-value/observed finding requires four-table row mapping")
             if targets and report_rows is not None:
                 for target in targets:
                     if target not in report_rows or not re.search(r"(?<![A-Za-z0-9])"+re.escape(fid)+r"(?![A-Za-z0-9])",report_rows[target]):
@@ -721,7 +774,12 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
             if targets:linked+=1
         for sid in sorted(positive-mapped_surfaces):
             issues.append(f"{sid}: observed feature not assessed in finding ledger")
-        stats={"photos":len(photos),"detail_reviewed":len(detail),"surfaces":len(surfaces),"paths":len(paths),"finding_records":len(findings),"linked_findings":linked,"limitations":limitations}
+        stats={"photos":len(photos),"detail_reviewed":len(detail),"pending_detail":len(pending_detail),
+               "surfaces":len(surfaces),"paths":len(paths),"finding_records":len(findings),
+               "candidate_records":candidates,"high_priority_records":high_total,
+               "high_pending_count":len(high_pending),"high_pending_ids":high_pending,
+               "triage_counts":triage_counts,"value_axis_counts":value_counts,
+               "linked_findings":linked,"limitations":limitations}
     except (OSError,ValueError,TypeError,KeyError,ImportError) as exc:
         issues.append(f"Discovery input invalid: {exc}")
     return issues,stats
