@@ -1,0 +1,1083 @@
+{
+  "schema": "benchmark-layout-prototypes/v1",
+  "purpose": "layout reference only; not a completed report",
+  "canvas_inches": [
+    13.333333,
+    7.5
+  ],
+  "font": "Inter",
+  "colors": {
+    "teal": "0F766E",
+    "deep": "115E59",
+    "dark": "134E4A",
+    "cover": "0C393A",
+    "cover_card": "16504C",
+    "slate": "0F172A",
+    "body": "334155",
+    "muted": "64748B",
+    "white": "FFFFFF",
+    "bg": "F8FAFC",
+    "line": "E2E8F0",
+    "tint": "F0FDFA",
+    "mint": "CCFBF1",
+    "rose": "E11D48",
+    "green": "059669",
+    "purple": "7E22CE",
+    "blue": "0284C7",
+    "amber": "92400E"
+  },
+  "section_order": [
+    "Summary",
+    "Vehicle & Product Introduction",
+    "Exploded View",
+    "Cost Breakdown",
+    "Cost Insights",
+    "Mechanical Insights",
+    "Material Insights",
+    "Assembly Process"
+  ],
+  "prototype_pages": [
+    {
+      "layout": "cover",
+      "section": "Cover",
+      "reference_page": 1,
+      "repeatable": false,
+      "slots": [
+        {
+          "name": "deck_title",
+          "kind": "text",
+          "x": 0.81,
+          "y": 2.16,
+          "w": 6.35,
+          "h": 1.42,
+          "font_pt": 29
+        },
+        {
+          "name": "deck_subtitle",
+          "kind": "text",
+          "x": 0.81,
+          "y": 3.69,
+          "w": 6.35,
+          "h": 0.67,
+          "font_pt": 15
+        },
+        {
+          "name": "product_identity",
+          "kind": "text",
+          "x": 0.81,
+          "y": 4.65,
+          "w": 6.35,
+          "h": 0.76,
+          "font_pt": 12
+        },
+        {
+          "name": "scope_kpi",
+          "kind": "metric",
+          "x": 8.1,
+          "y": 1.82,
+          "w": 4.48,
+          "h": 0.72,
+          "font_pt": 21
+        },
+        {
+          "name": "bom_kpi",
+          "kind": "metric",
+          "x": 8.1,
+          "y": 3.34,
+          "w": 4.48,
+          "h": 0.72,
+          "font_pt": 21
+        },
+        {
+          "name": "ppc_kpi",
+          "kind": "metric",
+          "x": 8.1,
+          "y": 4.86,
+          "w": 4.48,
+          "h": 0.72,
+          "font_pt": 21
+        },
+        {
+          "name": "project_footer",
+          "kind": "text",
+          "x": 8.0,
+          "y": 7.18,
+          "w": 4.84,
+          "h": 0.17,
+          "font_pt": 9
+        }
+      ]
+    },
+    {
+      "layout": "summary",
+      "section": "Summary",
+      "reference_page": 2,
+      "repeatable": false,
+      "slots": [
+        {
+          "name": "project_footer",
+          "kind": "text",
+          "x": 2.36,
+          "y": 7.21,
+          "w": 7.3,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "page_number",
+          "kind": "text",
+          "x": 11.56,
+          "y": 7.21,
+          "w": 1.44,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "system_summary",
+          "kind": "text",
+          "x": 0.5,
+          "y": 1.5,
+          "w": 12.33,
+          "h": 0.86,
+          "font_pt": 14
+        },
+        {
+          "name": "ppc",
+          "kind": "metric",
+          "x": 0.67,
+          "y": 3.39,
+          "w": 3.77,
+          "h": 0.6,
+          "font_pt": 21
+        },
+        {
+          "name": "mat",
+          "kind": "metric",
+          "x": 4.85,
+          "y": 3.39,
+          "w": 3.77,
+          "h": 0.6,
+          "font_pt": 21
+        },
+        {
+          "name": "va",
+          "kind": "metric",
+          "x": 9.03,
+          "y": 3.39,
+          "w": 3.77,
+          "h": 0.6,
+          "font_pt": 21
+        },
+        {
+          "name": "key_findings",
+          "kind": "text",
+          "x": 0.5,
+          "y": 4.86,
+          "w": 12.33,
+          "h": 2.12,
+          "font_pt": 14
+        }
+      ]
+    },
+    {
+      "layout": "vehicle_product",
+      "section": "Vehicle & Product Introduction",
+      "reference_page": 3,
+      "repeatable": false,
+      "slots": [
+        {
+          "name": "project_footer",
+          "kind": "text",
+          "x": 2.36,
+          "y": 7.21,
+          "w": 7.3,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "page_number",
+          "kind": "text",
+          "x": 11.56,
+          "y": 7.21,
+          "w": 1.44,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "vehicle_specs",
+          "kind": "text",
+          "x": 0.5,
+          "y": 1.5,
+          "w": 5.9,
+          "h": 1.88,
+          "font_pt": 12
+        },
+        {
+          "name": "vehicle_photo_1",
+          "kind": "image",
+          "x": 0.63,
+          "y": 3.79,
+          "w": 2.62,
+          "h": 1.77,
+          "font_pt": 11
+        },
+        {
+          "name": "vehicle_photo_2",
+          "kind": "image",
+          "x": 3.62,
+          "y": 3.79,
+          "w": 2.62,
+          "h": 1.77,
+          "font_pt": 11
+        },
+        {
+          "name": "vehicle_source",
+          "kind": "source",
+          "x": 0.49,
+          "y": 5.82,
+          "w": 5.89,
+          "h": 0.79,
+          "font_pt": 10
+        },
+        {
+          "name": "product_profile",
+          "kind": "text",
+          "x": 6.9,
+          "y": 1.5,
+          "w": 5.93,
+          "h": 4.88,
+          "font_pt": 13
+        },
+        {
+          "name": "profile_takeaway",
+          "kind": "text",
+          "x": 1.86,
+          "y": 6.68,
+          "w": 10.94,
+          "h": 0.37,
+          "font_pt": 11
+        }
+      ]
+    },
+    {
+      "layout": "exploded",
+      "section": "Exploded View",
+      "reference_page": 5,
+      "repeatable": false,
+      "slots": [
+        {
+          "name": "project_footer",
+          "kind": "text",
+          "x": 2.36,
+          "y": 7.21,
+          "w": 7.3,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "page_number",
+          "kind": "text",
+          "x": 11.56,
+          "y": 7.21,
+          "w": 1.44,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "exploded_photo",
+          "kind": "image",
+          "x": 0.47,
+          "y": 1.24,
+          "w": 12.39,
+          "h": 5.6,
+          "font_pt": 11
+        }
+      ]
+    },
+    {
+      "layout": "cost_breakdown",
+      "section": "Cost Breakdown",
+      "reference_page": 6,
+      "repeatable": false,
+      "slots": [
+        {
+          "name": "project_footer",
+          "kind": "text",
+          "x": 2.36,
+          "y": 7.21,
+          "w": 7.3,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "page_number",
+          "kind": "text",
+          "x": 11.56,
+          "y": 7.21,
+          "w": 1.44,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "ppc",
+          "kind": "metric",
+          "x": 0.47,
+          "y": 1.42,
+          "w": 3.84,
+          "h": 0.59,
+          "font_pt": 21
+        },
+        {
+          "name": "mat",
+          "kind": "metric",
+          "x": 4.74,
+          "y": 1.42,
+          "w": 3.84,
+          "h": 0.59,
+          "font_pt": 21
+        },
+        {
+          "name": "va",
+          "kind": "metric",
+          "x": 9.01,
+          "y": 1.42,
+          "w": 3.85,
+          "h": 0.59,
+          "font_pt": 21
+        },
+        {
+          "name": "mat_va_chart",
+          "kind": "chart_region",
+          "x": 0.47,
+          "y": 2.37,
+          "w": 4.8,
+          "h": 3.64,
+          "font_pt": 11
+        },
+        {
+          "name": "functional_cost_chart",
+          "kind": "chart_region",
+          "x": 5.71,
+          "y": 2.37,
+          "w": 7.15,
+          "h": 3.64,
+          "font_pt": 11
+        },
+        {
+          "name": "coverage_and_method",
+          "kind": "source",
+          "x": 0.33,
+          "y": 6.23,
+          "w": 12.67,
+          "h": 0.32,
+          "font_pt": 10
+        },
+        {
+          "name": "cost_takeaway",
+          "kind": "text",
+          "x": 1.86,
+          "y": 6.68,
+          "w": 10.94,
+          "h": 0.37,
+          "font_pt": 11
+        }
+      ]
+    },
+    {
+      "layout": "cost_insight_table",
+      "section": "Cost Insights",
+      "reference_page": 7,
+      "repeatable": true,
+      "slots": [
+        {
+          "name": "project_footer",
+          "kind": "text",
+          "x": 2.36,
+          "y": 7.21,
+          "w": 7.3,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "page_number",
+          "kind": "text",
+          "x": 11.56,
+          "y": 7.21,
+          "w": 1.44,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "cost_table",
+          "kind": "repeatable_table",
+          "x": 0.33,
+          "y": 1.07,
+          "w": 12.67,
+          "h": 5.42,
+          "columns": [
+            "topic",
+            "baseline",
+            "benefit",
+            "tradeoff",
+            "insight"
+          ],
+          "prototype_rows": 4,
+          "header_font_pt": 10,
+          "body_font_pt": 11
+        },
+        {
+          "name": "cost_insights_summary",
+          "kind": "text",
+          "x": 1.86,
+          "y": 6.68,
+          "w": 10.94,
+          "h": 0.37,
+          "font_pt": 11
+        }
+      ]
+    },
+    {
+      "layout": "mechanical_cards",
+      "section": "Mechanical Insights",
+      "reference_page": 8,
+      "repeatable": true,
+      "slots": [
+        {
+          "name": "project_footer",
+          "kind": "text",
+          "x": 2.36,
+          "y": 7.21,
+          "w": 7.3,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "page_number",
+          "kind": "text",
+          "x": 11.56,
+          "y": 7.21,
+          "w": 1.44,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "finding_1_title",
+          "kind": "text",
+          "x": 0.55,
+          "y": 1.18,
+          "w": 5.82,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "finding_1_observation",
+          "kind": "text",
+          "x": 0.61,
+          "y": 2.08,
+          "w": 2.62,
+          "h": 0.73,
+          "font_pt": 10.5
+        },
+        {
+          "name": "finding_1_baseline",
+          "kind": "text",
+          "x": 3.69,
+          "y": 2.08,
+          "w": 2.62,
+          "h": 0.73,
+          "font_pt": 10.5
+        },
+        {
+          "name": "finding_1_insight",
+          "kind": "text",
+          "x": 0.57,
+          "y": 3.08,
+          "w": 5.78,
+          "h": 0.64,
+          "font_pt": 11
+        },
+        {
+          "name": "finding_2_title",
+          "kind": "text",
+          "x": 6.96,
+          "y": 1.18,
+          "w": 5.82,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "finding_2_observation",
+          "kind": "text",
+          "x": 7.02,
+          "y": 2.08,
+          "w": 2.62,
+          "h": 0.73,
+          "font_pt": 10.5
+        },
+        {
+          "name": "finding_2_baseline",
+          "kind": "text",
+          "x": 10.1,
+          "y": 2.08,
+          "w": 2.62,
+          "h": 0.73,
+          "font_pt": 10.5
+        },
+        {
+          "name": "finding_2_insight",
+          "kind": "text",
+          "x": 6.98,
+          "y": 3.08,
+          "w": 5.78,
+          "h": 0.64,
+          "font_pt": 11
+        },
+        {
+          "name": "finding_3_title",
+          "kind": "text",
+          "x": 0.55,
+          "y": 4.18,
+          "w": 5.82,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "finding_3_observation",
+          "kind": "text",
+          "x": 0.61,
+          "y": 5.08,
+          "w": 2.62,
+          "h": 0.73,
+          "font_pt": 10.5
+        },
+        {
+          "name": "finding_3_baseline",
+          "kind": "text",
+          "x": 3.69,
+          "y": 5.08,
+          "w": 2.62,
+          "h": 0.73,
+          "font_pt": 10.5
+        },
+        {
+          "name": "finding_3_insight",
+          "kind": "text",
+          "x": 0.57,
+          "y": 6.08,
+          "w": 5.78,
+          "h": 0.64,
+          "font_pt": 11
+        },
+        {
+          "name": "finding_4_title",
+          "kind": "text",
+          "x": 6.96,
+          "y": 4.18,
+          "w": 5.82,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "finding_4_observation",
+          "kind": "text",
+          "x": 7.02,
+          "y": 5.08,
+          "w": 2.62,
+          "h": 0.73,
+          "font_pt": 10.5
+        },
+        {
+          "name": "finding_4_baseline",
+          "kind": "text",
+          "x": 10.1,
+          "y": 5.08,
+          "w": 2.62,
+          "h": 0.73,
+          "font_pt": 10.5
+        },
+        {
+          "name": "finding_4_insight",
+          "kind": "text",
+          "x": 6.98,
+          "y": 6.08,
+          "w": 5.78,
+          "h": 0.64,
+          "font_pt": 11
+        }
+      ]
+    },
+    {
+      "layout": "mechanical_table",
+      "section": "Mechanical Insights",
+      "reference_page": 9,
+      "repeatable": true,
+      "slots": [
+        {
+          "name": "project_footer",
+          "kind": "text",
+          "x": 2.36,
+          "y": 7.21,
+          "w": 7.3,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "page_number",
+          "kind": "text",
+          "x": 11.56,
+          "y": 7.21,
+          "w": 1.44,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "mechanical_table",
+          "kind": "repeatable_table",
+          "x": 0.33,
+          "y": 1.07,
+          "w": 12.67,
+          "h": 5.42,
+          "columns": [
+            "topic",
+            "baseline",
+            "benefit",
+            "tradeoff",
+            "insight"
+          ],
+          "prototype_rows": 4,
+          "header_font_pt": 10,
+          "body_font_pt": 11
+        },
+        {
+          "name": "mechanical_summary",
+          "kind": "text",
+          "x": 1.86,
+          "y": 6.68,
+          "w": 10.94,
+          "h": 0.37,
+          "font_pt": 11
+        }
+      ]
+    },
+    {
+      "layout": "material_table",
+      "section": "Material Insights",
+      "reference_page": 10,
+      "repeatable": true,
+      "slots": [
+        {
+          "name": "project_footer",
+          "kind": "text",
+          "x": 2.36,
+          "y": 7.21,
+          "w": 7.3,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "page_number",
+          "kind": "text",
+          "x": 11.56,
+          "y": 7.21,
+          "w": 1.44,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "material_table",
+          "kind": "repeatable_table",
+          "x": 0.33,
+          "y": 1.07,
+          "w": 12.67,
+          "h": 5.42,
+          "columns": [
+            "topic",
+            "baseline",
+            "benefit",
+            "tradeoff",
+            "insight"
+          ],
+          "prototype_rows": 4,
+          "header_font_pt": 10,
+          "body_font_pt": 11
+        },
+        {
+          "name": "material_summary",
+          "kind": "text",
+          "x": 1.86,
+          "y": 6.68,
+          "w": 10.94,
+          "h": 0.37,
+          "font_pt": 11
+        }
+      ]
+    },
+    {
+      "layout": "assembly_grid",
+      "section": "Assembly Process",
+      "reference_page": 11,
+      "repeatable": true,
+      "slots": [
+        {
+          "name": "project_footer",
+          "kind": "text",
+          "x": 2.36,
+          "y": 7.21,
+          "w": 7.3,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "page_number",
+          "kind": "text",
+          "x": 11.56,
+          "y": 7.21,
+          "w": 1.44,
+          "h": 0.18,
+          "font_pt": 8
+        },
+        {
+          "name": "d1_id",
+          "kind": "text",
+          "x": 0.49,
+          "y": 1.18,
+          "w": 0.48,
+          "h": 0.27,
+          "font_pt": 9
+        },
+        {
+          "name": "d1_title",
+          "kind": "text",
+          "x": 1.12,
+          "y": 1.16,
+          "w": 3.19,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "d1_action",
+          "kind": "text",
+          "x": 0.46,
+          "y": 1.57,
+          "w": 3.87,
+          "h": 0.56,
+          "font_pt": 11
+        },
+        {
+          "name": "d1_control",
+          "kind": "text",
+          "x": 0.46,
+          "y": 2.22,
+          "w": 3.87,
+          "h": 0.43,
+          "font_pt": 10
+        },
+        {
+          "name": "d2_id",
+          "kind": "text",
+          "x": 4.755,
+          "y": 1.18,
+          "w": 0.48,
+          "h": 0.27,
+          "font_pt": 9
+        },
+        {
+          "name": "d2_title",
+          "kind": "text",
+          "x": 5.385,
+          "y": 1.16,
+          "w": 3.19,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "d2_action",
+          "kind": "text",
+          "x": 4.725,
+          "y": 1.57,
+          "w": 3.87,
+          "h": 0.56,
+          "font_pt": 11
+        },
+        {
+          "name": "d2_control",
+          "kind": "text",
+          "x": 4.725,
+          "y": 2.22,
+          "w": 3.87,
+          "h": 0.43,
+          "font_pt": 10
+        },
+        {
+          "name": "d3_id",
+          "kind": "text",
+          "x": 9.02,
+          "y": 1.18,
+          "w": 0.48,
+          "h": 0.27,
+          "font_pt": 9
+        },
+        {
+          "name": "d3_title",
+          "kind": "text",
+          "x": 9.65,
+          "y": 1.16,
+          "w": 3.19,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "d3_action",
+          "kind": "text",
+          "x": 8.99,
+          "y": 1.57,
+          "w": 3.87,
+          "h": 0.56,
+          "font_pt": 11
+        },
+        {
+          "name": "d3_control",
+          "kind": "text",
+          "x": 8.99,
+          "y": 2.22,
+          "w": 3.87,
+          "h": 0.43,
+          "font_pt": 10
+        },
+        {
+          "name": "d4_id",
+          "kind": "text",
+          "x": 0.49,
+          "y": 3.0,
+          "w": 0.48,
+          "h": 0.27,
+          "font_pt": 9
+        },
+        {
+          "name": "d4_title",
+          "kind": "text",
+          "x": 1.12,
+          "y": 2.98,
+          "w": 3.19,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "d4_action",
+          "kind": "text",
+          "x": 0.46,
+          "y": 3.39,
+          "w": 3.87,
+          "h": 0.56,
+          "font_pt": 11
+        },
+        {
+          "name": "d4_control",
+          "kind": "text",
+          "x": 0.46,
+          "y": 4.04,
+          "w": 3.87,
+          "h": 0.43,
+          "font_pt": 10
+        },
+        {
+          "name": "d5_id",
+          "kind": "text",
+          "x": 4.755,
+          "y": 3.0,
+          "w": 0.48,
+          "h": 0.27,
+          "font_pt": 9
+        },
+        {
+          "name": "d5_title",
+          "kind": "text",
+          "x": 5.385,
+          "y": 2.98,
+          "w": 3.19,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "d5_action",
+          "kind": "text",
+          "x": 4.725,
+          "y": 3.39,
+          "w": 3.87,
+          "h": 0.56,
+          "font_pt": 11
+        },
+        {
+          "name": "d5_control",
+          "kind": "text",
+          "x": 4.725,
+          "y": 4.04,
+          "w": 3.87,
+          "h": 0.43,
+          "font_pt": 10
+        },
+        {
+          "name": "d6_id",
+          "kind": "text",
+          "x": 9.02,
+          "y": 3.0,
+          "w": 0.48,
+          "h": 0.27,
+          "font_pt": 9
+        },
+        {
+          "name": "d6_title",
+          "kind": "text",
+          "x": 9.65,
+          "y": 2.98,
+          "w": 3.19,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "d6_action",
+          "kind": "text",
+          "x": 8.99,
+          "y": 3.39,
+          "w": 3.87,
+          "h": 0.56,
+          "font_pt": 11
+        },
+        {
+          "name": "d6_control",
+          "kind": "text",
+          "x": 8.99,
+          "y": 4.04,
+          "w": 3.87,
+          "h": 0.43,
+          "font_pt": 10
+        },
+        {
+          "name": "d7_id",
+          "kind": "text",
+          "x": 0.49,
+          "y": 4.82,
+          "w": 0.48,
+          "h": 0.27,
+          "font_pt": 9
+        },
+        {
+          "name": "d7_title",
+          "kind": "text",
+          "x": 1.12,
+          "y": 4.8,
+          "w": 3.19,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "d7_action",
+          "kind": "text",
+          "x": 0.46,
+          "y": 5.21,
+          "w": 3.87,
+          "h": 0.56,
+          "font_pt": 11
+        },
+        {
+          "name": "d7_control",
+          "kind": "text",
+          "x": 0.46,
+          "y": 5.86,
+          "w": 3.87,
+          "h": 0.43,
+          "font_pt": 10
+        },
+        {
+          "name": "d8_id",
+          "kind": "text",
+          "x": 4.755,
+          "y": 4.82,
+          "w": 0.48,
+          "h": 0.27,
+          "font_pt": 9
+        },
+        {
+          "name": "d8_title",
+          "kind": "text",
+          "x": 5.385,
+          "y": 4.8,
+          "w": 3.19,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "d8_action",
+          "kind": "text",
+          "x": 4.725,
+          "y": 5.21,
+          "w": 3.87,
+          "h": 0.56,
+          "font_pt": 11
+        },
+        {
+          "name": "d8_control",
+          "kind": "text",
+          "x": 4.725,
+          "y": 5.86,
+          "w": 3.87,
+          "h": 0.43,
+          "font_pt": 10
+        },
+        {
+          "name": "d9_id",
+          "kind": "text",
+          "x": 9.02,
+          "y": 4.82,
+          "w": 0.48,
+          "h": 0.27,
+          "font_pt": 9
+        },
+        {
+          "name": "d9_title",
+          "kind": "text",
+          "x": 9.65,
+          "y": 4.8,
+          "w": 3.19,
+          "h": 0.34,
+          "font_pt": 12
+        },
+        {
+          "name": "d9_action",
+          "kind": "text",
+          "x": 8.99,
+          "y": 5.21,
+          "w": 3.87,
+          "h": 0.56,
+          "font_pt": 11
+        },
+        {
+          "name": "d9_control",
+          "kind": "text",
+          "x": 8.99,
+          "y": 5.86,
+          "w": 3.87,
+          "h": 0.43,
+          "font_pt": 10
+        },
+        {
+          "name": "process_evidence_boundary",
+          "kind": "source",
+          "x": 0.33,
+          "y": 6.62,
+          "w": 12.67,
+          "h": 0.39,
+          "font_pt": 11
+        }
+      ]
+    }
+  ],
+  "policy": {
+    "reference_product_content": false,
+    "images": "current task only; missing stays explicit",
+    "numbers": "read verified source workbook, no sample numbers",
+    "repeatable": "renderer must paginate, not assume prototype capacity is item limit",
+    "mechanical_table": "alternative or continuation within the same section",
+    "template_status": "review candidate; no default production renderer yet"
+  }
+}
