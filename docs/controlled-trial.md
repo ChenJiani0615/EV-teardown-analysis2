@@ -2,6 +2,18 @@
 
 本开发分支包含身份、工序完整性、P0 成本口径与 Finding Discovery 改进；真实业务复验仍需本地执行。保留四表、七表 v1x、M1–M5 与 Low/Base/High；HTML 暂停；PPTX 仅用户明确要求时开展审阅稿开发与独立质量检查，默认正式交付仍只验收 Excel 和 Markdown。
 
+## 每次任务运行前：版本预检（硬性门禁）
+
+比格首先确定运行器实际加载的 SKILL.md 绝对路径（用户级复制安装时不要填仓库中的副本），然后在完整仓库或 ZIP 解压包根目录执行：
+
+```powershell
+python .github/skills/ev-teardown-benchmark/scripts/verify_skill_version.py --repo-root . --active-skill .github/skills/ev-teardown-benchmark/SKILL.md --json
+```
+
+此处的 `--active-skill` **只是工作区加载的示例**；如果实际加载 `C:\Users\...\.copilot\skills\ev-teardown-benchmark\SKILL.md`，替换为那个真实路径。仓库开发真源固定是 `ChenJiani0615/EV-teardown-analysis2` 的 `dev/benchmark-html`，**不是默认 main**。Git 安装验证实时远端提交、当前 HEAD、工作文件及实际加载副本；ZIP 安装通过只读 GitHub API 比较最新提交树及所有运行关键文件的哈希。两种方式均要求访问 GitHub；脚本不会发送内部数据或自动更新文件。
+
+**只有退出码 0 且 status=VERIFIED_LATEST 才能执行**。将预检结果、实际加载路径、远端 SHA 与本地 ZIP/Git 模式存入获准本地执行记录；联网失败、不同版本、路径未知或任何文件内容不一致时停止正式分析。用户授权更新后重新加载 Skill 再检；禁止绕过、静默回退旧版或直接使用 main。断点续跑及模型上下文压缩后同样重检。旧版 Agent 不会自动读取最新版指令，因此启动配置本身也要写入这一条预检要求。
+
 ## 安装检查
 
 解压安装包，保留 `.github/skills/ev-teardown-benchmark`、`tools`、`data/benchmark` 的相对位置，在解压根目录运行命令。使用公司批准的 Python 环境安装 `requirements.txt`；本地图片嵌入另需 Pillow。Excel 重算可由本地 Excel 完成；COM 测试另需 Windows、Excel 和 pywin32。不要只复制 Skill 子目录，否则缺少生成器与目录。

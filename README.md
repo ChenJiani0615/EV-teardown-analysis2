@@ -48,6 +48,16 @@ cp -R .github/skills/ev-teardown-benchmark ~/.copilot/skills/
 
 > 📖 **不想读术语？** 看大白话版安装使用说明：`docs/安装使用-大白话.md`
 
+## 比格启动前必须校验最新版 Skill
+
+当前开发版在 `dev/benchmark-html`，不等于 GitHub 默认 `main`。比格必须从实际运行器确认已加载的 `SKILL.md` 路径，并在本项目根目录运行：
+
+```bash
+python .github/skills/ev-teardown-benchmark/scripts/verify_skill_version.py --repo-root . --active-skill .github/skills/ev-teardown-benchmark/SKILL.md --json
+```
+
+如比格加载的是用户级 Skill 副本，`--active-skill` 改为实际路径。Git 仓库与 ZIP 解压包均可核验，须能访问 GitHub；此脚本只读取版本与公开仓库元数据，不自动修改/同步本地文件。退出码 0 且 `status=VERIFIED_LATEST` 才能进入分析；版本错误、网络不可用、实际加载文件无法确定时必须停止正式分析并说明原因。详见 `SKILL.md` 的第 0 节及 `docs/controlled-trial.md`。复制 Skill 子目录但未复制完整项目依赖，亦无法通过预检。
+
 ## 使用
 
 1. 在对话里输入 `/ev-teardown-benchmark`，或直接描述任务（描述命中关键词时会自动加载）。

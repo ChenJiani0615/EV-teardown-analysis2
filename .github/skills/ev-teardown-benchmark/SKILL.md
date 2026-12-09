@@ -5,6 +5,23 @@ description: "从汽车电子总成拆解照片、零件清单和工程资料做
 
 # EV teardown benchmark
 
+## 0. 启动版本预检（必须首先执行，失败则禁止正式分析）
+
+**本节优先于一切业务操作**，适用于清单核查、Finding Discovery、四表、Should-Cost、PPT 以及中断后的恢复。比格在读取公司拆解资料或调用任何分析生成器前，必须先确认“当前实际加载的 Skill”与 GitHub 正式**开发分支 `ChenJiani0615/EV-teardown-analysis2` 的 `dev/benchmark-html` 最新提交**完全一致。仓库的默认 `main` 不视为本轮最新版。禁止根据记忆、文件名、仓库目录存在或历史检查结果直接宣称已更新。
+
+1. 从运行器当前会话实际取得**已加载 SKILL.md 的绝对路径**；必须区分工作区 `.github/skills/...` 与用户级 `~/.copilot/skills/...` 等副本，禁止凭猜测填一个看似正确的路径。无法确认当前实际加载路径，直接报告“UNVERIFIED”，停止正式执行。
+2. 在完整项目根目录调用以下**只读**脚本；若加载的是用户级副本，将 `--active-skill` 指向**真实加载路径**，不是随意指向项目目录。Git clone 安装会核对远端实时分支提交 SHA、本地 HEAD、仓库文件以及已加载 Skill 的所有 Markdown/脚本；GitHub 分支 ZIP 解压安装会通过只读 GitHub API 核对远端 HEAD 与文件 Git Blob SHA。两种模式都检查 `tools`、价格目录、运行依赖和 Skill Reference 的实际文件内容，禁止把仅一致的 `SKILL.md` 当作整个工作流已更新。
+
+```bash
+python .github/skills/ev-teardown-benchmark/scripts/verify_skill_version.py --repo-root . --active-skill .github/skills/ev-teardown-benchmark/SKILL.md --json
+```
+
+3. **只允许脚本退出码为 0 且 JSON `status` 为 `VERIFIED_LATEST` 时继续。** 记录 `branch`、`remote_commit`、`local_commit`（ZIP 可无）、`installation_mode`、`active_skill_path`、核对文件数和预检时间；在实际加载的 SKILL.md 中重新阅读本版流程，不得沿用之前会话缓存的旧规则。只有代码指向本次提交并通过字节校验，才能开始业务处理。该结果只能说明运行文件版本正确，不能证明 Agent 真实遵守流程。
+4. 返回 `OUTDATED` / `MISMATCH` / `WRONG_REPOSITORY` / `UNVERIFIED` 时，**立即停止正式分析和最终交付**，说明版本、实际路径、差异文件或网络/权限原因。不得自行 `git pull`、覆盖本地改动、改用 `main`、用缓存的远端 SHA 冒充最新、编辑校验文件绕过，或把“核对失败”标为通过。需经用户或获准环境管理员更新项目/Skill、重新加载运行器并重跑预检；没有网络访问时诚实报告“无法核实最新”，不能把本地提交当远端最新。
+5. 每个**新任务**、**中断/上下文压缩后恢复**、**Skill/仓库被更新**、**切换项目或运行器**时都重做版本预检。继续同一任务时仍复用原本 evidence/discovery 台账；版本更新不允许自动覆盖分析证据或重新 index。切换版本后还要重新运行相应的 Finding、成本及 PPT 门禁。
+
+注意：若运行器实际加载的是旧版 Skill，它可能根本看不到本节。因此首次迁移时应在比格的项目级启动指令中明确要求先运行以上脚本，并由运行器给出实际加载的 Skill 路径；仅在最新版 Skill 内写规则，不能技术上保证旧版 Agent 自动遵循。
+
 ## 选择工作路径
 
 只执行用户需要的路径；共享一份件号与证据主表。输出格式不决定分析范围。四表与成本表共同交付时，先确定同一对 Product ID / Scope ID：在 Benchmark 的 0-Scope 明文记录，并向正式 v1x CLI 传 --product-id / --scope-id；--product 仅为显示名称。身份确实未知时省略相应字段/参数，联合交付门禁不得宣称身份已核实，不用文件名或占位符冒充身份。
