@@ -130,4 +130,4 @@ python tools/build_should_cost_workbook_v1x.py --bom <叶件.csv> --out reports/
 
 
 ## PPT 原型开发（仅用户明确要求时）
-当前默认交付仍为 Excel/Markdown，HTML 暂停。PPT 已建立无历史产品内容的空白版式及 Excel → presentation-data.json → presentation-plan.json 的独立内容接口；按 [presentation-interface.md](../../../tools/templates/pptx/presentation-interface.md) 执行提取、英文编辑和计划验收。严禁复制历史成品 PPT、使用旧产品专属脚本或默认示例数据作为本次正文。未开发完成的通用渲染器及视觉校验不得宣称正式 PPTX 已可交付。
+当前默认交付仍为 Excel/Markdown，HTML 暂停。PPT 已建立无历史产品内容的空白版式、Excel → presentation-data.json → presentation-plan.json 的独立接口及通用原生 PPTX 审阅稿生成器。仅用户明确要求时，按 [presentation-interface.md](../../../tools/templates/pptx/presentation-interface.md) 提取已验收 Excel、编辑计划、校验并调用 tools/build_presentation.py。比格仅编辑计划文案，不手写数值卡、图表、坐标或 Shape ID，不直接编辑历史 PPT。程序生成完整八章节与封面，自动分页，超长分析行切换整宽详情页；保留行号、证据、缺图和成本边界。PPTX 与 manifest 均留在 reports/本任务目录。严禁调用旧产品专属生成脚本或默认示例数据；当前仍为审阅稿，需实际 PowerPoint 逐页检查和工程审核，尚不作为默认正式交付。

@@ -1,6 +1,6 @@
 # PPT data and narrative interface (stage 2, opt-in development)
 
-The approved Excel workbooks are the single source of truth. No historical presentation, product-specific script, or default example dataset is an input. Do not invoke the old deck builders for a new report. This is an intermediate interface; the production PPTX renderer is not yet implemented. Excel/Markdown remain the default deliverables and HTML is unchanged.
+The approved Excel workbooks are the single source of truth. No historical presentation, product-specific script, or default example dataset is an input. Do not invoke the old deck builders for a new report. The opt-in editable PPTX review renderer is implemented; final visual and semantic acceptance gates remain pending. Excel/Markdown remain the default deliverables and HTML is unchanged.
 
 ## 1. Prepare the machine-owned data
 
@@ -34,7 +34,7 @@ Read presentation-data.json. Do not alter its source values, row IDs, order, evi
 
 No x/y coordinates, Shape IDs, drawing ops, arbitrary expressions, alternate costs, history-based content, or user-provided style overrides are accepted by this schema. Do not fill a page with an unverified sentence just to satisfy a required field. Where the source row records uncertainty, express that uncertainty.
 
-## 3. Validate before future rendering
+## 3. Validate before rendering
 
 ```powershell
 python tools/validate_presentation_plan.py --benchmark reports/task/Benchmark.xlsx --should-cost reports/task/Should-Cost.xlsx --data reports/task/presentation-data.json --plan reports/task/presentation-plan.json
@@ -42,6 +42,36 @@ python tools/validate_presentation_plan.py --benchmark reports/task/Benchmark.xl
 
 Validation re-extracts from the workbook files and rechecks photos. It rejects changed inputs, hand-edited machine-owned data, incompatible plan schemas, missing or duplicated/reordered source rows, unknown references, unresolved metric tokens, and extra fields that attempt numerical or layout overrides. It is not a semantic fact checker; a human still checks selected findings, translations, claims and source applicability. A valid plan is not an accepted PPTX.
 
-## 4. Future renderer
+## 4. Render the review PPTX
 
-Use the clean layout prototypes and semantic slots from layout_config.json. Render native PowerPoint objects with current-task content, variable row/card counts and pagination. Cover + eight fixed sections, with mechanical table/card variants within the mechanical section. Include current source references, explicit cost status and confidence, and all underlying rows; do not recreate cost formulas. The renderer and visual/overflow/PowerPoint verification are next-stage work.
+Install the optional dependencies:
+
+```powershell
+python -m pip install -r requirements-ppt.txt
+```
+
+Then generate the native editable deck (the renderer revalidates both source workbooks, image hashes, data snapshot and prose plan):
+
+```powershell
+python tools/build_presentation.py --benchmark reports/task/Benchmark.xlsx --should-cost reports/task/Should-Cost.xlsx --data reports/task/presentation-data.json --plan reports/task/presentation-plan.json --out reports/task/Benchmark.pptx
+```
+
+The new renderer starts with a fresh PowerPoint package. It uses the clean template's shared design palette and section order, and builds the page components dynamically; it never opens or duplicates a historical presentation. The blank PPTX is a visual reference for these components, not a deck with prefilled content. It creates native editable text boxes, shapes, tables and PowerPoint charts, and embeds only current-task raster images with their aspect ratio preserved.
+
+- Cover + eight fixed sections; page count follows the data.
+- MAT/VA Base, Low/Base/High and functional-domain MAT use machine-owned data only. Functional-domain charts paginate rather than omit smaller domains. Estimated/partial and assumed-quantity status is disclosed; cost unavailable blocks normal rendering. Use explicit `--allow-draft` only for an unavailable-cost diagnostic deck; it suppresses all machine-owned cost figures/charts. All decks carry a review-draft designation.
+- All source A/B/C/D rows are rendered. Concise A uses 2x2 cards; dense A uses native tables. C and B tables paginate; any single oversized row switches to full-width detail pages. D uses a 3x3 grid if concise, otherwise full-width steps with continuations. Source row IDs and evidence markers remain attached. The renderer measures text with one installed font and wraps/splits by available space, not by cutting text or shrinking font. Extremely long fixed metadata can cause an explicit fit error; correct the display metadata, never remove engineering evidence to fit.
+- Inter preferred for Latin-only content when installed. If CJK appears, use an installed CJK font (Microsoft YaHei on Windows; Noto Sans CJK SC on Linux). Otherwise use a supported installed Latin font. Fonts are not embedded.
+- Missing photos are explicit missing regions. No default example content, arbitrary shape ID operations, copied historical images, or unverified vehicle specs.
+- `Benchmark.manifest.json` binds the deck to the source data hash, PPTX hash, page/section/source row coverage, cell refs, metrics, image hashes and chosen font. This is a local review artifact; do not publish real business data. Output and manifest are not overwritten without `--overwrite`.
+
+Basic renderer checks: all eight sections in order, source rows represented, shape bounds, successful PPTX reopen and no unresolved placeholders in slide XML. These do not establish collision-free layouts for all inputs, semantic factuality, or PowerPoint visual fidelity on another workstation. Review in PowerPoint, check every page and verify references before delivery. Independent automated visual/overlap/semantic checks and real-product acceptance are next-stage work.
+
+## 5. Synthetic regression
+
+```powershell
+python tests/test_presentation_renderer.py
+python tests/test_presentation_renderer.py --demo-dir reports/ppt-render-demo
+```
+
+The test suite generates compact and dense synthetic source workbooks and presentation plans; these are not a default production input. Dense fixture covers 50 analysis rows, 10 functional domains, an oversized Insight and process step, partial pricing and assumed quantity; missing photos stay explicit. Tests also cover repeated card/grid pagination, Chinese text, source mismatch, no-overwrite and unavailable-cost draft behavior.
