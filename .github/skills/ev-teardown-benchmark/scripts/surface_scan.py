@@ -456,6 +456,23 @@ def _finding_triage(reason):
     return {"axes":axes,"impact":impact,"action":result["处置"]}, ""
 
 
+def _skill_commit():
+    """Git HEAD of the checkout that holds this script; None for non-git (ZIP) installs."""
+    import subprocess
+    try:
+        out = subprocess.run(["git","-C",str(Path(__file__).resolve().parent),"rev-parse","HEAD"],
+                             capture_output=True,text=True,timeout=10)
+    except (OSError,subprocess.SubprocessError):
+        return None
+    sha = out.stdout.strip().lower()
+    return sha if out.returncode==0 and re.fullmatch("[a-f0-9]{40}",sha) else None
+
+
+# One overview page holds 12 thumbnails; the same free-text Reason on more rows than that
+# means a template was pasted instead of a per-photo observation.
+OVERVIEW_PAGE_SIZE = 12
+
+
 def _csv_write(path, fields, rows):
     with path.open("w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=fields)
@@ -554,7 +571,7 @@ def cmd_index(args):
     _csv_write(out/"surface-ledger.csv",DISC_SURFACE_FIELDS,surfaces)
     _csv_write(out/"paths.csv",PATH_FIELDS,[{"Path ID":f"H{i:03d}","Domain":d,"Status":"pending"} for i,d in enumerate(DOMAINS,1)])
     _csv_write(out/"findings.csv",FINDING_FIELDS,[{"Finding ID":f"F{i:03d}","Level":d,"Status":"pending"} for i,d in enumerate(LEVELS,1)])
-    (out/"discovery.json").write_text(json.dumps({"schema":"finding-discovery/v1","no_photo":args.no_photo,"reason":args.reason,"product_id":args.product_id,"scope_id":args.scope_id},ensure_ascii=False,indent=2),encoding="utf-8")
+    (out/"discovery.json").write_text(json.dumps({"schema":"finding-discovery/v1","no_photo":args.no_photo,"reason":args.reason,"product_id":args.product_id,"scope_id":args.scope_id,"skill_commit":_skill_commit()},ensure_ascii=False,indent=2),encoding="utf-8")
     print(f"Indexed {len(rows)} photos. Review overview pages, then original images/crops. Fill the photo review and evidence ledgers before report generation.")
     return 0
 
@@ -588,6 +605,12 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
         meta = json.loads((directory/"discovery.json").read_text(encoding="utf-8"))
         if meta.get("schema")!="finding-discovery/v1" or not isinstance(meta.get("no_photo"),bool):
             raise ValueError("invalid discovery schema")
+        if "skill_commit" not in meta:
+            issues.append("discovery.json has no skill_commit; re-run is not required but the Skill version that produced this ledger cannot be shown")
+        elif meta["skill_commit"] is None:
+            limitations.append("Skill commit not recorded (non-git install)")
+        elif not re.fullmatch("[a-f0-9]{40}",str(meta["skill_commit"])):
+            issues.append("discovery.json skill_commit is not a 40-hex Git SHA")
         photos = _csv_read(directory/"photo-index.csv",PHOTO_FIELDS)
         surfaces = _csv_read(directory/"surface-ledger.csv",DISC_SURFACE_FIELDS)
         paths = _csv_read(directory/"paths.csv",PATH_FIELDS)
@@ -655,6 +678,13 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
             else:
                 if not r["Reason"]:issues.append(f"{pid}: exclusion/unreadable reason required")
                 limitations.append(f"{pid}: {status}")
+        templated = {}
+        for r in photos:
+            if r["Status"]=="overview-reviewed" and r["Reason"]:
+                templated.setdefault(re.sub(r"\d+","#",r["Reason"].lower()),[]).append(r["Photo ID"])
+        for text,ids in templated.items():
+            if len(ids)>OVERVIEW_PAGE_SIZE:
+                issues.append(f"{len(ids)} overview-reviewed photos share one templated Reason ({ids[0]}..{ids[-1]}); write a per-photo observation")
         def refs(text, mapping, label, require_detail=False):
             ids=_ids(text)
             for k in ids:
@@ -683,7 +713,9 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
             else:
                 p=pmap[pid]
                 try:
-                    _box(r["裁切框_原生像素"],int(p["Width"]),int(p["Height"]))
+                    bx=_box(r["裁切框_原生像素"],int(p["Width"]),int(p["Height"]))
+                    if v in ("有特征","无法判定") and bx==(0,0,int(p["Width"]),int(p["Height"])):
+                        issues.append(f"{sid}: full-frame crop cannot localize a {v} surface; crop the region at native resolution")
                 except (ValueError,TypeError):
                     issues.append(f"{sid}: invalid native crop")
                 if r["照片文件"] and r["照片文件"]!=p["Path"]:

@@ -165,6 +165,56 @@ class DiscoveryTests(unittest.TestCase):
         self.write("findings.csv",scan.FINDING_FIELDS,fs)
         self.assertTrue(any("requires mapped report row" in x for x in self.check()))
 
+    def test_full_frame_crop_is_not_visual_review(self):
+        self.valid()
+        rows=self.read("photo-index.csv",scan.PHOTO_FIELDS)
+        w,h=rows[0]["Width"],rows[0]["Height"]
+        ss=self.read("surface-ledger.csv",scan.DISC_SURFACE_FIELDS)
+        self.assertEqual(self.check(),[])
+        ss[7]["裁切框_原生像素"]=f"0,0,{w},{h}"
+        self.write("surface-ledger.csv",scan.DISC_SURFACE_FIELDS,ss)
+        self.assertTrue(any("full-frame crop" in x for x in self.check()))
+        ss[7]["判读结论"]="无特征"
+        ss[7]["特征形态"]=ss[7]["功能假设"]=ss[7]["区分依据_缺什么"]=""
+        self.write("surface-ledger.csv",scan.DISC_SURFACE_FIELDS,ss)
+        self.assertFalse(any("full-frame crop" in x for x in self.check()))
+
+    def test_repeated_overview_reason_is_rejected(self):
+        from unittest import mock
+        self.valid()
+        rows=self.read("photo-index.csv",scan.PHOTO_FIELDS)
+        for i,r in enumerate(rows):
+            if r["Status"]=="overview-reviewed":
+                r["Reason"]=f"overview of the part {i}, nothing notable"
+        self.write("photo-index.csv",scan.PHOTO_FIELDS,rows)
+        with mock.patch.object(scan,"OVERVIEW_PAGE_SIZE",5):
+            self.assertTrue(any("templated Reason" in x for x in self.check()))
+            for i,r in enumerate(rows):
+                if r["Status"]=="overview-reviewed":
+                    r["Reason"]=f"photo {i} shows a different face: {'abcdefghijklmnop'[i]}-side"
+            self.write("photo-index.csv",scan.PHOTO_FIELDS,rows)
+            self.assertFalse(any("templated Reason" in x for x in self.check()))
+
+    def test_skill_commit_recorded_in_discovery_json(self):
+        import json
+        self.valid()
+        meta_path=self.disc/"discovery.json"
+        meta=json.loads(meta_path.read_text(encoding="utf-8"))
+        self.assertIn("skill_commit",meta)
+        def put(**kw):
+            m=dict(meta); m.pop("skill_commit",None); m.update(kw)
+            meta_path.write_text(json.dumps(m),encoding="utf-8")
+        put()
+        self.assertTrue(any("no skill_commit" in x for x in self.check()))
+        put(skill_commit="not-a-sha")
+        self.assertTrue(any("40-hex" in x for x in self.check()))
+        put(skill_commit="a"*40)
+        self.assertEqual(self.check(),[])
+        put(skill_commit=None)
+        issues,stats=scan.validate_discovery(self.disc,self.photos,None)
+        self.assertEqual(issues,[])
+        self.assertTrue(any("Skill commit not recorded" in x for x in stats["limitations"]))
+
     def test_workbook_final_gate(self):
         self.valid()
         wb=Workbook(); ws=wb.active;ws.title="0-Scope"

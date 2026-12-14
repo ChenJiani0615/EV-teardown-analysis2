@@ -330,6 +330,7 @@ def analyze(rows: list[dict[str, object]]) -> dict[str, object]:
         "tim_evidence": {"parts": [p["cs_part"] for p in tim_hits], "mass_kg": tim_mass},
         "function_slots": slot_coverage,
         "integration_level": assess_architecture(parts),
+        "candidate_seeds": candidate_seeds(parts, rows),
         **({"mass_basis_verified": mass_verified, "mass_scope":"body subtotal; fastener fields are reference only when evidenced"} if canonical else {}),
     }
 
@@ -637,6 +638,113 @@ def assess_architecture(parts: list[dict[str, object]]) -> dict[str, object]:
     }
 
 
+FASTENER_HEADS = ("screw", "bolt", "nut", "washer", "rivet", "螺钉", "螺栓", "螺母", "垫圈", "铆")
+FIXTURE_HEADS = ("locator", "clamp", "bracket", "retainer", "holder", "spacer", "clip",
+                 "spring", "定位", "压紧", "支架", "保持", "卡扣", "弹片")
+DEVICE_HEADS = ("mosfet", "igbt", "transistor", "diode", "开关管", "裸片")
+PLATE_RE = re.compile(r"\b(plate|cold plate|cooling plate)\b|冷板")
+PORT_RE = re.compile(r"\b(inlet|outlet|nozzle|fitting|coupler|coolant port|water port)\b|进水|出水|水嘴|水管接头")
+TRAILING_NO = re.compile(r"\s+\d+$")
+CONDUCTIVE_SPECIES = ("copper", "brass", "bronze", "silver", "铜", "黄铜")
+
+
+def _has(text: str, keys: tuple[str, ...]) -> bool:
+    return any(k in text for k in keys)
+
+
+def candidate_seeds(parts: list[dict[str, object]], rows: list[dict[str, object]]) -> list[dict[str, object]]:
+    """从清单算术里找"值得追问"的位置。种子不是结论，也不是 Finding。
+
+    每条种子必须在报告里落成两种之一：Finding 候选（写进 findings.csv），
+    或一句有依据的排除理由。它不碰 M1-M5，也不依赖任何具体产品。
+    """
+    seeds: list[dict[str, object]] = []
+    meta = []
+    for part, row in zip(parts, rows):
+        head, tail = split_name(part)
+        qty = float(part.get("qty") or 1.0)
+        tw = part.get("total_weight")
+        meta.append({
+            "id": str(part["cs_part"]), "head": TRAILING_NO.sub("", head), "tail": tail, "qty": qty,
+            "species": str(part.get("material_species") or "").lower(),
+            "unit": (float(tw) / qty) if tw is not None and qty > 0 else None,
+            "thickness": to_num(row.get("thickness")),
+            "fastener": _has(head, FASTENER_HEADS),
+        })
+
+    def label(m: dict[str, object]) -> str:
+        return f"{m['id']}(×{m['qty']:g})"
+
+    # 1. 功能相关的定位/压紧件与器件之间，数量比不是整数
+    fixtures = [m for m in meta if _has(m["head"], FIXTURE_HEADS) and not m["fastener"]]
+    devices = [m for m in meta if _has(m["head"], DEVICE_HEADS)]
+    for f in fixtures:
+        for d in devices:
+            if f["qty"] < 2 or d["qty"] < 2:
+                continue
+            hi, lo = max(f["qty"], d["qty"]), min(f["qty"], d["qty"])
+            if lo > 0 and hi != lo and abs(hi / lo - round(hi / lo)) > 1e-6:
+                seeds.append({"kind": "数量比非整数", "parts": [f["id"], d["id"]],
+                              "detail": f"定位/压紧类 {label(f)} 与器件 {label(d)} 数量比 {hi / lo:.3g}；问：每个器件对应几个定位/压紧点，是否存在共用、一器件多点或未采件"})
+
+    # 2. 不同件号、同本体名、同材料、单件质量相差 <10%
+    groups: dict[tuple[str, str], list[dict[str, object]]] = {}
+    for m in meta:
+        if not m["fastener"] and m["unit"]:
+            groups.setdefault((m["head"], m["species"]), []).append(m)
+    for (head, _), ms in groups.items():
+        ids = sorted({m["id"] for m in ms})
+        if len(ids) < 2:
+            continue
+        for i, a in enumerate(ms):
+            for b in ms[i + 1:]:
+                if a["id"] == b["id"]:
+                    continue
+                diff = abs(a["unit"] - b["unit"]) / max(a["unit"], b["unit"])
+                if diff < 0.10:
+                    seeds.append({"kind": "近似异号件", "parts": [a["id"], b["id"]],
+                                  "detail": f"{head or '(无名)'}：{label(a)} 与 {label(b)} 同材料，单件质量相差 {diff * 100:.1f}%；问：差异在哪个特征，是否为同一功能的变体"})
+
+    # 3. 同本体名出现多种厚度
+    by_head: dict[str, list[dict[str, object]]] = {}
+    for m in meta:
+        if not m["fastener"] and m["head"] and m["thickness"]:
+            by_head.setdefault(m["head"], []).append(m)
+    for head, ms in by_head.items():
+        vals = sorted({m["thickness"] for m in ms})
+        if len({m["id"] for m in ms}) >= 2 and vals[-1] / vals[0] > 1.05:
+            seeds.append({"kind": "多种厚度", "parts": sorted({m["id"] for m in ms}),
+                          "detail": f"{head}：厚度 {', '.join(f'{v:g}' for v in vals)} mm；问：厚度差是否对应不同的功能区或装配层"})
+
+    # 4. 板件数与进出口数不匹配
+    plates = [m for m in meta if PLATE_RE.search(m["head"]) or (m["head"] == "plate" and _has(m["tail"], ("cool", "冷却", "散热")))]
+    ports = [m for m in meta if PORT_RE.search(m["head"]) or (
+        _has(m["head"], ("adapter", "nozzle", "fitting", "coupler", "pipe", "接头"))
+        and PORT_RE.search(m["tail"]))]
+    n_plate = sum(m["qty"] for m in plates)
+    n_port = sum(m["qty"] for m in ports)
+    if n_plate >= 3 and n_port <= 2:
+        seeds.append({"kind": "板数与接口数", "parts": [m["id"] for m in plates] + [m["id"] for m in ports],
+                      "detail": f"冷板类 {n_plate:g} 件，进出口类 {n_port:g} 件；问：板间流道是串联、并联还是仅承载件，清单是否漏采接口"})
+
+    # 5. 材料异常：同名件异材料；定位/压紧件用导电金属
+    by_head_all: dict[tuple[str, str], list[dict[str, object]]] = {}
+    for m in meta:
+        if not m["fastener"] and m["head"] and m["species"] not in ("", "-"):
+            by_head_all.setdefault((m["head"], m["tail"]), []).append(m)
+    for (head, _tail), ms in by_head_all.items():
+        species = sorted({m["species"] for m in ms})
+        if len({m["id"] for m in ms}) >= 2 and len(species) >= 2:
+            seeds.append({"kind": "同名异材料", "parts": sorted({m["id"] for m in ms}),
+                          "detail": f"{head}：材料 {', '.join(species)}；问：材料差异由功能（导电/绝缘/导热/强度）还是供应商造成"})
+    for m in fixtures:
+        entries = [s.strip() for s in m["species"].split(",") if s.strip()]
+        if entries and all(_has(s, CONDUCTIVE_SPECIES) for s in entries):
+            seeds.append({"kind": "定位件用导电金属", "parts": [m["id"]],
+                          "detail": f"{label(m)} 本体 {m['head']}，材料 {m['species']}；问：它是否兼任载流、散热或接地路径"})
+    return seeds
+
+
 def render(result: dict[str, object]) -> str:
     lines: list[str] = []
     total = float(result["total_mass_kg"])
@@ -809,6 +917,22 @@ def render(result: dict[str, object]) -> str:
             "**不允许因未命中关键词而省略**（清单缺失 ≠ 产品没有）。"
         )
         lines.append("")
+
+    seeds = result.get("candidate_seeds") or []
+    head("Finding 候选种子（清单算术，非结论）")
+    if seeds:
+        lines.append(
+            "> 每条种子必须在 `findings.csv` 落成一条 `candidate`/`finding`，"
+            "或写一句有依据的排除理由；不得沉默跳过。种子只说明\"这里值得问\"，不说明\"这里有创新\"。"
+        )
+        lines.append("")
+        lines.append("| # | 类型 | 件号 | 追问 |")
+        lines.append("|---|---|---|---|")
+        for i, s in enumerate(seeds, 1):  # type: ignore[arg-type]
+            lines.append(f"| {i} | {s['kind']} | {', '.join(s['parts'][:6])}{' 等' if len(s['parts']) > 6 else ''} | {s['detail']} |")
+    else:
+        lines.append("清单算术未触发种子（数量比、近似异号件、多厚度、板/口数、材料异常）。这不代表没有 Finding，照片与接口面检查仍须做。")
+    lines.append("")
     return "\n".join(lines)
 
 
