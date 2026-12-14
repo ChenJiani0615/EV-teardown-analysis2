@@ -514,6 +514,11 @@ def main() -> int:
             issues.append("0-Scope must disclose Finding Discovery coverage and limitations")
         if discovery_stats.get("limitations") and not re.search(r"Finding Discovery\s*[:：]\s*LIMITED\b",disclosure,re.I):
             issues.append("0-Scope must label Finding Discovery: LIMITED when evidence has limitations")
+        if args.finding_contract and discovery_stats.get("vision",{}).get("status") == "VISION_VERIFIED":
+            counts = re.findall(r"(\d+) indexed, (\d+) detail reviews?\b", disclosure)
+            expected = (str(discovery_stats["photos"]), str(discovery_stats["detail_reviewed"]))
+            if counts != [expected]:
+                issues.append(f"0-Scope must report exact coverage: {expected[0]} indexed, {expected[1]} detail reviews")
         high_pending = discovery_stats.get("high_pending_count",0)
         if high_pending:
             # Preserve important low-confidence hypotheses without pushing them

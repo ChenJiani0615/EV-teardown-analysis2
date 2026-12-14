@@ -44,13 +44,14 @@ cp -R .github/skills/ev-teardown-benchmark ~/.copilot/skills/
 
 > Skills are only discovered in `.github/skills/`, `.agents/skills/`, `.claude/skills/`, or `~/.copilot/skills/`; user-level prompts directories do not host skills.
 
-> ⚠️ **The Should-Cost path depends on the repository root**: the `Copy-Item` above installs only the skill directory itself. The per-part cost-model path (the same skill's other path, not a second skill) needs its generator and price catalogs under `tools/` and `data/benchmark/` at the repository root (the SKILL.md runs `python tools/build_should_cost_workbook_v1x.py ...`, relative to the repo root). If you copy only the skill subdirectory to your user environment, the four-table path works but the cost model does not. **To use both paths, clone the whole repository and run from the repository root** — do not copy just the skill subdirectory.
+> ⚠️ **The Should-Cost path depends on the repository root**: the `Copy-Item` above installs only the skill directory itself. The per-part cost-model path (the same skill's other path, not a second skill) needs its generator and price catalogs under `tools/` and `data/benchmark/` at the repository root (the SKILL.md runs `python tools/build_should_cost_workbook_v1x.py ...`, relative to the repo root). If you copy only the skill subdirectory to your user environment, neither formal delivery path can run. **To use both paths, clone the whole repository and run from the repository root** — do not copy just the skill subdirectory.
 
 ## Usage
 
 1. Type `/ev-teardown-benchmark` in the chat, or just describe the task (auto-loads when keywords match).
 2. Provide: vehicle model / model year / trim + assembly or location + teardown photos or part data.
-3. With a CSV/Excel part list, run the self-check first:
+3. Verify the active version, then follow the [signed vision workflow](.github/skills/ev-teardown-benchmark/references/vision-workflow.md) before BOM interpretation. Photo tasks require an independently managed runner and image acknowledgements. A URI alone cannot pass. Check requirements.txt.
+4. Part-list check:
 
 ```bash
 python .github/skills/ev-teardown-benchmark/scripts/part_table_check.py <part-list.csv>
@@ -68,16 +69,16 @@ The output reports: total mass across part numbers, per-part mass share, materia
 
 ## Four-table deliverable
 
-The four-table path ships as **xlsx** (one sheet per table); Markdown is only the source file:
+Formal export rechecks the active version, discovery and workbook. Only reports/_drafts/ allows preview without acceptance. Use --limited-no-photo instead of --photo-root and its value only for actual no-photo tasks and disclose LIMITED.
 
 ```bash
-python tools/export_report.py reports/<four-tables>.md --xlsx reports/<four-tables>.xlsx --alias-names
+python tools/export_report.py --active-skill <SKILL.md> --discovery <discovery> --photo-root <photos> reports/<four-tables>.md --xlsx reports/<four-tables>.xlsx --alias-names
 ```
 
 Sheet names are fixed: `0-Scope` / `A-Mech` / `B-Material` / `C-Cost` / `D-Process` / `E-Conclusion` / `F-Requests`. Long Chinese headings get cut mid-character by Excel's 31-char limit, hence the short names. To merge with the 7-sheet Should-Cost workbook:
 
 ```bash
-python tools/export_report.py reports/<four-tables>.md --append-to reports/<Should-Cost>.xlsx --sheet-prefix 8-Bench- --alias-names
+python tools/export_report.py --active-skill <SKILL.md> --discovery <discovery> --photo-root <photos> reports/<four-tables>.md --append-to reports/<Should-Cost>.xlsx --sheet-prefix 8-Bench- --alias-names
 ```
 
 Word/PDF only on explicit request (add `--docx`). After exporting, open in Excel and recalculate: all sheets present, no `#REF!`/`#VALUE!`, wide tables not collapsed to `####`.

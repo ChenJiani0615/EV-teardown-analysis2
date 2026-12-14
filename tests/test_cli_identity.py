@@ -9,12 +9,15 @@ import build_benchmark_html as h
 ROOT=Path(__file__).resolve().parents[1]
 
 class CliIdentityTests(unittest.TestCase):
+    def setUp(self):
+        (ROOT/"reports"/"_drafts").mkdir(exist_ok=True)
+
     def command(self,*args):
         result=subprocess.run([sys.executable,*map(str,args)],cwd=ROOT,capture_output=True)
         self.assertEqual(result.returncode,0,result.stderr.decode(errors='replace'))
 
     def test_explicit_cli_identity_and_mismatch(self):
-        with tempfile.TemporaryDirectory(dir=ROOT/"reports") as d:
+        with tempfile.TemporaryDirectory(dir=ROOT/"reports"/"_drafts") as d:
             d=Path(d);md=d/'benchmark.md';bench=d/'benchmark.xlsx';cost=d/'cost.xlsx'
             def benchmark(product='SYN-CLI',scope='whole assembly'):
                 md.write_text(f'## 0. 对象、证据范围与关键不确定项\n\nProduct ID: {product}\n\nScope ID: {scope}\n\n## A. 机械结构分析表\n\n| ID | Evidence |\n|---|---|\n| M01 | Synthetic |\n',encoding='utf-8')
@@ -30,7 +33,7 @@ class CliIdentityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'product_id mismatch'):h.build_data('Report',bench,cost)
 
     def test_legacy_cli_leaves_identity_unverified(self):
-        with tempfile.TemporaryDirectory(dir=ROOT/"reports") as d:
+        with tempfile.TemporaryDirectory(dir=ROOT/"reports"/"_drafts") as d:
             d=Path(d);md=d/'benchmark.md';bench=d/'benchmark.xlsx';cost=d/'cost.xlsx'
             md.write_text('## 0. 对象、证据范围与关键不确定项\n\nProduct ID: SYN-CLI\n\nScope ID: whole assembly\n',encoding='utf-8')
             self.command(ROOT/'tools/export_report.py',md,'--xlsx',bench,'--alias-names','--overwrite')

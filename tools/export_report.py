@@ -4,10 +4,8 @@
 只支持本 skill 产出用到的子集：标题、段落、引用块、有序/无序列表、管道表格、
 行内 **粗体** 与 `代码`。不追求通用 Markdown 兼容。
 
-用法:
-    python tools/export_report.py reports/xxx.md            # 只出 xlsx
-    python tools/export_report.py reports/xxx.md --docx     # 额外出 docx
-    python tools/export_report.py reports/xxx.md --docx out.docx
+正式导出需 --active-skill、--discovery、--photo-root（无图仅 --limited-no-photo）。
+仅 reports/_drafts/ 内允许不经检查的格式预览。
 
 依赖: openpyxl（必需）、python-docx（仅 --docx 时）
 """
@@ -16,6 +14,12 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from report_paths import REPORTS
 import re
 from pathlib import Path
 from report_paths import report_path, preserve_report_source, require_new_output, save_workbook_atomic
@@ -482,6 +486,12 @@ def main() -> int:
     )
     parser.add_argument("--footer", default="ME 团队内部资料 · 拆解对标分析", help="Word 页脚文字")
     parser.add_argument("--overwrite", action="store_true", help="明确更新同一任务的既有独立输出")
+    parser.add_argument("--discovery", type=Path)
+    parser.add_argument("--active-skill", type=Path)
+    parser.add_argument("--photo-root", type=Path)
+    parser.add_argument("--limited-no-photo", action="store_true")
+    parser.add_argument("--ref-sample", type=Path)
+    parser.add_argument("--should-cost", type=Path)
     args = parser.parse_args()
 
     if not args.src.exists():
@@ -502,23 +512,52 @@ def main() -> int:
     blocks = parse_blocks(args.src.read_text(encoding="utf-8"))
     if not blocks:
         raise SystemExit(f"{args.src} 没有解析出任何内容")
-    args.src = preserve_report_source(args.src, target=source_target, overwrite=args.overwrite)
-
-    if args.append_to is not None:
-        if not args.append_to.exists():
-            raise SystemExit(f"--append-to 目标不存在：{args.append_to}")
-        # 追加模式：prefix 禁止冒号（Excel 表名非法字符）
-        write_xlsx(blocks, args.append_to, append_to=args.append_to,
+    dest = args.append_to or args.xlsx
+    drafts = REPORTS.resolve() / "_drafts"
+    draft = dest.is_relative_to(drafts)
+    if draft:
+        print("DRAFT ONLY: no formal acceptance in reports/_drafts")
+    else:
+        if not args.discovery or not args.active_skill or bool(args.photo_root) == args.limited_no_photo:
+            parser.error("Formal export requires --active-skill --discovery and exactly one of "
+                         "--photo-root or --limited-no-photo. Preview only in reports/_drafts/")
+        scripts = REPORTS.parent / ".github/skills/ev-teardown-benchmark/scripts"
+        checks = ["--discovery", str(args.discovery)]
+        if args.photo_root:
+            checks.extend(["--photo-root", str(args.photo_root)])
+        for command in [
+            ["verify_skill_version.py", "--repo-root", str(REPORTS.parent),
+             "--active-skill", str(args.active_skill), "--json"],
+            ["surface_scan.py", "discovery-check", *checks],
+        ]:
+            if subprocess.call([sys.executable, str(scripts / command[0]), *command[1:]]):
+                raise SystemExit("Pre-export gate blocked. Original files unchanged.")
+    if args.docx is not None:
+        docx_path = source_target.with_suffix(".docx") if args.docx == Path("__auto__") else report_path(args.docx)
+        if draft != docx_path.is_relative_to(drafts) or docx_path.suffix.lower() != ".docx":
+            parser.error("Invalid Word target or mixed draft and formal outputs")
+    if dest.suffix.lower() != ".xlsx" or dest == source_target:
+        parser.error("A distinct XLSX target is required")
+    # Never append directly to an existing cost workbook until all checks pass.
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".review-") as temp:
+        staged = Path(temp) / "check.xlsx"
+        if args.append_to:
+            shutil.copyfile(dest, staged)
+        write_xlsx(blocks, staged, append_to=staged if args.append_to else None,
                    prefix=args.sheet_prefix, alias_names=args.alias_names)
-        print(f"已追加到 {args.append_to}")
+        if not draft:
+            cmd = [sys.executable, str(scripts / "benchmark_basis_check.py"), str(staged),
+                   "--engineering-contract", "--finding-contract", *checks]
+            for name, value in [("--should-cost", args.should_cost), ("--ref-sample", args.ref_sample)]:
+                if value:
+                    cmd.extend([name, str(value)])
+            if subprocess.call(cmd):
+                raise SystemExit("Workbook gate blocked. Original files unchanged.")
+        args.src = preserve_report_source(args.src, target=source_target, overwrite=args.overwrite)
+        os.replace(staged, dest)
+    print(f"已写入 {dest}")
+    if args.append_to:
         return 0
-
-    # 默认只出 Excel；Word 需显式 --docx
-    xlsx_path = args.xlsx
-    # 独立导出分支同样要接上 prefix / alias_names，否则 CLI 参数被静默丢弃
-    write_xlsx(blocks, xlsx_path, prefix=args.sheet_prefix,
-               alias_names=args.alias_names)
-    print(f"已写入 {xlsx_path}")
 
     if args.docx is not None:
         docx_path = args.src.with_suffix(".docx") if args.docx == Path("__auto__") else args.docx

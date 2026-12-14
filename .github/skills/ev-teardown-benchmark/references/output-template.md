@@ -46,7 +46,7 @@ MAT01 检索：<同上>
 C01 检索：<同上；成本证据可为已核验本地成本工作簿与参考案例>
 
 
-Finding Discovery: <COMPLETED 或 LIMITED；总照片数/索引判读数/原图复核数、适用接口面及无法判定原因；三层 Finding 数与编号。LIMITED 表示发现范围受限，不能以结构门禁替代工程核验。>
+Finding Discovery: <COMPLETED 或 LIMITED；总照片数和原图复核数按 N indexed, M detail reviews 填写，另列概览覆盖、适用接口面及无法判定原因；三层 Finding 数与编号。LIMITED 表示发现范围受限，不能以结构门禁替代工程核验。>
 
 每个重要 Finding 用 F001 等 ID 关联 A/B/C/D 实际编号行（例如在题目或工序证据中写 `F001`）。保留四表列与页签结构。结论和展示 Summary 优先选择对性能、可靠性、成本、制造或维修有实际影响的高价值 Finding，区分观察事实、设计意图假设、量化验证状态。未知不编造。
 
@@ -357,7 +357,7 @@ E3 + 可信度中 = 文档存在，但可能针对别的年款；E2 + 可信度�
 4. Excel Summary 仍使用实际行引用，优先自然完整的英文工程句，不直接复制比较基准的结构化标签。检查关键发现、风险和证据缺口有明确的决策意义。
 
 ## Engineering content within the existing columns
-Do not add a fifth analysis table or extra A/B/C/D columns. Put per-metric comparability plus adjustment/assumptions in the comparison cell. Put the evidence→choice→mechanism/alternative→benefit/penalty→target candidate→test/pass-criterion chain in the insight cell. A uses function/interfaces and minimum-part candidates; B states Function/Constraints/Objective/Free variables; C links existing Part/Opportunity IDs and the common Should-Cost model or states no numerical analysis; D keeps the dependency DAG and places handling/access/error-proofing/rework/inspection in current columns. Missing target data permits only a candidate. Run benchmark_basis_check.py with --engineering-contract --finding-contract (or --analysis-contract for an independent four-table check); add --should-cost for quantified C rows; its text checks do not certify engineering truth or require fixed words in every insight. Review the actual English mechanism, target fit, tradeoff and falsifiable check.
+Do not add a fifth analysis table or extra A/B/C/D columns. Put per-metric comparability plus adjustment/assumptions in the comparison cell. Put the evidence→choice→mechanism/alternative→benefit/penalty→target candidate→test/pass-criterion chain in the insight cell. A uses function/interfaces and minimum-part candidates; B states Function/Constraints/Objective/Free variables; C links existing Part/Opportunity IDs and the common Should-Cost model or states no numerical analysis; D keeps the dependency DAG and places handling/access/error-proofing/rework/inspection in current columns. Missing target data permits only a candidate. Run benchmark_basis_check.py with --engineering-contract --finding-contract (--analysis-contract alone is diagnostic only); add --should-cost for quantified C rows; its text checks do not certify engineering truth or require fixed words in every insight. Review the actual English mechanism, target fit, tradeoff and falsifiable check.
 
 ## Offline HTML delivery (historical reference — paused)
 

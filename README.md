@@ -44,7 +44,7 @@ cp -R .github/skills/ev-teardown-benchmark ~/.copilot/skills/
 
 > Skill 只能在 `.github/skills/`、`.agents/skills/`、`.claude/skills/` 或 `~/.copilot/skills/` 等位置被发现；用户级 prompts 目录不承载 skill。
 
-> ⚠️ **Should-Cost 路径依赖仓库根目录**：上面的 `Copy-Item` 只装了 skill 目录本身。逐件成本模型（同一 Skill 的另一条路径，不是第二个 Skill）的生成器与价格目录在仓库根的 `tools/` 和 `data/benchmark/` 下（SKILL.md 里写的是 `python tools/build_should_cost_workbook_v1x.py ...`，相对仓库根）。只把 skill 目录拷到个人环境时，四表路径可用，成本模型跑不起来。**要完整使用两条路径，请直接 clone 整个仓库并在仓库根目录运行**，不要只拷贝 skill 子目录。
+> ⚠️ **Should-Cost 路径依赖仓库根目录**：上面的 `Copy-Item` 只装了 skill 目录本身。逐件成本模型（同一 Skill 的另一条路径，不是第二个 Skill）的生成器与价格目录在仓库根的 `tools/` 和 `data/benchmark/` 下（SKILL.md 里写的是 `python tools/build_should_cost_workbook_v1x.py ...`，相对仓库根）。只把 skill 目录拷到个人环境时，正式四表和成本交付都无法完成。**要完整使用两条路径，请直接 clone 整个仓库并在仓库根目录运行**，不要只拷贝 skill 子目录。
 
 > 📖 **不想读术语？** 看大白话版安装使用说明：`docs/安装使用-大白话.md`
 
@@ -62,7 +62,8 @@ python .github/skills/ev-teardown-benchmark/scripts/verify_skill_version.py --re
 
 1. 在对话里输入 `/ev-teardown-benchmark`，或直接描述任务（描述命中关键词时会自动加载）。
 2. 提供：车型/年款/配置 + 部位 + 拆解照片或零件数据。
-3. 有 CSV/Excel 时先跑自检：
+3. 新任务、恢复和切换模型时先执行版本预检。有照片的四表任务依次完成[运行器接入、预检、分批读图及恢复](.github/skills/ev-teardown-benchmark/references/vision-workflow.md)，再关联清单。VS Code 仅显示图片 URI 时不能通过。没有受信任的运行器签名，照片任务会暂停。安装依赖见 requirements.txt。
+4. 清单核查命令如下。
 
 ```bash
 python .github/skills/ev-teardown-benchmark/scripts/part_table_check.py <零件清单.csv>
@@ -80,16 +81,16 @@ python .github/skills/ev-teardown-benchmark/scripts/part_table_check.py <零件�
 
 ## 四表交付
 
-四表路径交付 **xlsx**（一页签一表），Markdown 只作源文件：
+正式导出要求版本、Discovery 与工作簿校验全部通过。仅排版测试可将目标放在 reports/_drafts/。无图任务用 --limited-no-photo 替换 --photo-root 及路径并标注 LIMITED，禁止将读图失败改成无图。参见[四表细则](.github/skills/ev-teardown-benchmark/references/four-table-workflow.md)。
 
 ```bash
-python tools/export_report.py reports/<四表>.md --xlsx reports/<四表>.xlsx --alias-names
+python tools/export_report.py --active-skill <SKILL.md> --discovery <discovery> --photo-root <photos> reports/<四表>.md --xlsx reports/<四表>.xlsx --alias-names
 ```
 
 表名固定为 `0-Scope` / `A-Mech` / `B-Material` / `C-Cost` / `D-Process` / `E-Conclusion` / `F-Requests`。中文长标题会被 Excel 的 31 字符限制从汉字中间截断，所以默认用短名。要与 Should-Cost 7 表合成一个交付件时追加进去：
 
 ```bash
-python tools/export_report.py reports/<四表>.md --append-to reports/<Should-Cost>.xlsx --sheet-prefix 8-Bench- --alias-names
+python tools/export_report.py --active-skill <SKILL.md> --discovery <discovery> --photo-root <photos> reports/<四表>.md --append-to reports/<Should-Cost>.xlsx --sheet-prefix 8-Bench- --alias-names
 ```
 
 Word/PDF 仅在明确要求时导出（加 `--docx`）。导出后须用 Excel 打开回算：页签齐全、无 `#REF!`/`#VALUE!`、宽表未被压成 `####`。

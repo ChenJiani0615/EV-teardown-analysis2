@@ -1,31 +1,15 @@
 #!/usr/bin/env python3
 """表面特征发现（Surface Feature Discovery）执行器。
 
-设计目的（针对实际发生过的漏检）：原流程只在"照片里出现无法用装饰/加工痕迹解释
-的特征"时才调用判读矩阵，也就是**必须先注意到特征，规则才生效**。但"注意到"这一步
-没有任何强制动作、没有留痕、也不允许写"未查看"，结果是：
-  - 没人去看 → 矩阵永远不会被调用；
-  - 看了但没注意 → 同样不会调用；
-  - 报告里无法区分"确实没有特征"与"根本没看"。
-
-本脚本把"注意到"变成一次**必须先于四表执行、必须留痕、允许并强制记录否定结论**的
-独立步骤。它只回答"看了没有 / 看到了什么形态 / 有没有周期性"，不预设任何具体纹理
-名称（不写死"菱形"这类关键词规则）。
-
-三个子命令
-----------
-1. ``init``   生成可编辑台账；`--no-photo` 只生成一条缺图记录。
-2. ``probe``  对一张照片的一个裁切区域给出**定量周期性咨询**（去 JPEG 块效应后），
-              供人工判读时交叉核对，不做自动定性。
-3. ``check``  校验台账是否允许进入出表阶段；不合格直接非零退出。
-
+index/crop 只准备数据。vision_review.py 重放独立运行器签名的图像回执。
+discovery-check 同时验证视觉覆盖与工程台账。旧 init/check 仅作诊断，probe 仅作周期咨询。
 用法::
 
     py -3 surface_scan.py init  --out ledger.csv
     py -3 surface_scan.py probe --photo a.jpg --box 2280,1436,2792,1948
     py -3 surface_scan.py check --ledger ledger.csv
 
-只依赖标准库；``probe`` 需要 Pillow 与 numpy（缺失时降级为"未执行定量核查"）。
+照片处理依赖 Pillow，probe 需要 numpy，签名验收需要 cryptography。
 """
 
 from __future__ import annotations
@@ -36,6 +20,9 @@ import hashlib
 import json
 import re
 import os
+import secrets
+import io
+import vision_review
 import sys
 from pathlib import Path
 
@@ -415,7 +402,7 @@ def cmd_check(args) -> int:
             print("  - " + p)
         return 1
 
-    print("\n[surface-scan] 合格：已检查适用接口面。" +
+    print("\n[surface-scan] 旧台账格式合格，未验证视觉输入，不可作为交付验收。" +
           (f" {len(degraded)} 面缺图/不适用，报告须限制相关结论。" if degraded else ""))
     return 0
 
@@ -474,10 +461,11 @@ OVERVIEW_PAGE_SIZE = 12
 
 
 def _csv_write(path, fields, rows):
-    with path.open("w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=fields)
-        w.writeheader()
-        w.writerows(rows)
+    f = io.StringIO(newline="")
+    w = csv.DictWriter(f, fieldnames=fields)
+    w.writeheader()
+    w.writerows(rows)
+    vision_review.atomic(path, f.getvalue().encode("utf-8-sig"))
 
 
 def _csv_read(path, fields):
@@ -535,7 +523,12 @@ def cmd_index(args):
         _die("explicit no-photo reason required")
     paths = _photo_files(root) if root else []
     if root and not paths:
-        _die("no supported photos; explicitly select --no-photo with reason if appropriate")
+        _die("no supported photos; check input root, permissions and format before continuing")
+    if root:
+        other = [str(p.relative_to(root)) for p in root.rglob("*")
+                 if p.is_file() and p.suffix.lower() in {".heic",".heif",".avif",".raw",".dng",".gif",".jxl"}]
+        if other:
+            _die("Unsupported photo formats; convert locally before indexing: " + ", ".join(other[:10]))
     out.mkdir(parents=True, exist_ok=True)
     rows = []
     # Paginated overview sheets; no resizing of original evidence or semantic inference.
@@ -571,8 +564,10 @@ def cmd_index(args):
     _csv_write(out/"surface-ledger.csv",DISC_SURFACE_FIELDS,surfaces)
     _csv_write(out/"paths.csv",PATH_FIELDS,[{"Path ID":f"H{i:03d}","Domain":d,"Status":"pending"} for i,d in enumerate(DOMAINS,1)])
     _csv_write(out/"findings.csv",FINDING_FIELDS,[{"Finding ID":f"F{i:03d}","Level":d,"Status":"pending"} for i,d in enumerate(LEVELS,1)])
-    (out/"discovery.json").write_text(json.dumps({"schema":"finding-discovery/v1","no_photo":args.no_photo,"reason":args.reason,"product_id":args.product_id,"scope_id":args.scope_id,"skill_commit":_skill_commit()},ensure_ascii=False,indent=2),encoding="utf-8")
-    print(f"Indexed {len(rows)} photos. Review overview pages, then original images/crops. Fill the photo review and evidence ledgers before report generation.")
+    if paths:
+        vision_review.challenge(out)
+    (out/"discovery.json").write_text(json.dumps({"run_id":secrets.token_hex(16),"schema":"finding-discovery/v1","no_photo":args.no_photo,"reason":args.reason,"product_id":args.product_id,"scope_id":args.scope_id,"skill_commit":_skill_commit()},ensure_ascii=False,indent=2),encoding="utf-8")
+    print(f"Indexed {len(rows)} photos. Index only. Photos require vision_review.py next-batch and signed review before reporting.")
     return 0
 
 
@@ -596,7 +591,7 @@ def cmd_crop(args):
     return 0
 
 
-def validate_discovery(directory, photo_root=None, report_rows=None, identity=None):
+def _validate_ledgers(directory, photo_root=None, report_rows=None, identity=None):
     """Process/traceability checks only; never infer physical truth from checked boxes."""
     directory = Path(directory)
     issues, limitations = [], []
@@ -790,6 +785,10 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
                 issues.append(f"{fid}: incomplete observation-to-mechanism chain")
             if r["Level"]=="architecture" and not hids:
                 issues.append(f"{fid}: architecture finding must link a function path")
+            if r["Level"]=="feature" and st=="finding":
+                for sid in positive.intersection(sids):
+                    if smap[sid]["Photo ID"] not in pids:
+                        issues.append(f"{fid}: feature photo mismatch for {sid}")
             if r["Level"]=="feature" and not any(s in positive for s in sids):
                 if st=="finding":
                     issues.append(f"{fid}: confirmed visual feature must link an observed surface")
@@ -804,6 +803,13 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
                     if target not in report_rows or not re.search(r"(?<![A-Za-z0-9])"+re.escape(fid)+r"(?![A-Za-z0-9])",report_rows[target]):
                         issues.append(f"{fid}: report row {target} missing or not explicitly linked")
             if targets:linked+=1
+        if report_rows is not None:
+            for rid, text in report_rows.items():
+                for fid in re.findall(r"(?<![A-Za-z0-9])F[0-9]{3,}(?![A-Za-z0-9])", text):
+                    linked_row = fmap.get(fid)
+                    if (not linked_row or linked_row["Status"] not in ("finding","candidate")
+                            or rid not in _ids(linked_row["Report Rows"])):
+                        issues.append(f"{rid}: unlinked or stale finding {fid}")
         for sid in sorted(positive-mapped_surfaces):
             issues.append(f"{sid}: observed feature not assessed in finding ledger")
         stats={"photos":len(photos),"detail_reviewed":len(detail),"pending_detail":len(pending_detail),
@@ -815,6 +821,23 @@ def validate_discovery(directory, photo_root=None, report_rows=None, identity=No
     except (OSError,ValueError,TypeError,KeyError,ImportError) as exc:
         issues.append(f"Discovery input invalid: {exc}")
     return issues,stats
+
+
+def validate_discovery(directory, photo_root=None, report_rows=None, identity=None):
+    issues, stats = _validate_ledgers(directory, photo_root, report_rows, identity)
+    try:
+        d = Path(directory).resolve()
+        meta = json.loads((d/"discovery.json").read_text(encoding="utf-8"))
+        if not meta["no_photo"]:
+            if not photo_root:
+                raise ValueError("missing photo root")
+            state, _ = vision_review.replay(d, Path(photo_root).resolve(), finalize=True)
+            stats["vision"] = state
+        else:
+            stats["vision"] = {"status": "NO_PHOTO_LIMITED"}
+    except (OSError, ValueError, KeyError, TypeError, ImportError) as exc:
+        issues.append("Vision gate blocked: " + str(exc))
+    return issues, stats
 
 
 def cmd_discovery_check(args):
@@ -866,7 +889,7 @@ def main(argv=None) -> int:
     p_probe.add_argument("--detrend", type=float, default=0.25, help="去照明梯度的背景低通 sigma（占裁切边长比例）")
     p_probe.set_defaults(func=cmd_probe)
 
-    p_check = sub.add_parser("check", help="校验台账是否允许出表")
+    p_check = sub.add_parser("check", help="旧台账诊断，不能验收")
     p_check.add_argument("--ledger", default="surface-ledger.csv")
     p_check.set_defaults(func=cmd_check)
 
