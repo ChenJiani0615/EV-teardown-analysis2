@@ -7,7 +7,9 @@ description: "从汽车电子总成拆解照片、零件清单和工程资料做
 
 ## 0. 启动版本预检（必须首先执行，失败则禁止正式分析）
 
-**本节优先于一切业务操作**，适用于清单核查、Finding Discovery、四表、Should-Cost、PPT 以及中断后的恢复。执行 Agent在读取公司拆解资料或调用任何分析生成器前，必须先确认“当前实际加载的 Skill”与 GitHub 正式**开发分支 `ChenJiani0615/EV-teardown-analysis2` 的 `dev/benchmark-html` 最新提交**完全一致。仓库的默认 `main` 不视为本轮最新版。禁止根据记忆、文件名、仓库目录存在或历史检查结果直接宣称已更新。
+**隔离分支的原生试读例外**：仅在 `fix/native-vision-review` 上执行 Native 辅助试读时，先按下方相同命令追加 `--native-trial`，必须退出 0 且返回 `VERIFIED_NATIVE_TRIAL`。此路径只允许按[原生队列](./references/native-review.md)实际调用 view_image、保存辅助观察和未核实候选。不要执行 Trusted 预检或把缺少 runner.pub 当成原生试读的前置失败。不得正式验收。切换模型、恢复或压缩后重验并重开探针。以下正式分支规则不变。
+
+**本节优先于一切正式业务操作**，适用于清单核查、Finding Discovery、四表、Should-Cost、PPT 以及中断后的恢复。执行 Agent在读取公司拆解资料或调用任何分析生成器前，必须先确认“当前实际加载的 Skill”与 GitHub 正式**开发分支 `ChenJiani0615/EV-teardown-analysis2` 的 `dev/benchmark-html` 最新提交**完全一致。仓库的默认 `main` 不视为本轮最新版。禁止根据记忆、文件名、仓库目录存在或历史检查结果直接宣称已更新。
 
 1. 从运行器当前会话实际取得**已加载 SKILL.md 的绝对路径**；必须区分工作区 `.github/skills/...` 与用户级 `~/.copilot/skills/...` 等副本，禁止凭猜测填一个看似正确的路径。无法确认当前实际加载路径，直接报告“UNVERIFIED”，停止正式执行。
 2. 在完整项目根目录调用以下**只读**脚本；若加载的是用户级副本，将 `--active-skill` 指向**真实加载路径**，不是随意指向项目目录。Git clone 安装会核对远端实时分支提交 SHA、本地 HEAD、仓库文件以及已加载 Skill 的所有 Markdown/脚本；GitHub 分支 ZIP 解压安装会通过只读 GitHub API 核对远端 HEAD 与文件 Git Blob SHA。两种模式都检查 `tools`、价格目录、运行依赖和 Skill Reference 的实际文件内容，禁止把仅一致的 `SKILL.md` 当作整个工作流已更新。
@@ -38,7 +40,7 @@ python .github/skills/ev-teardown-benchmark/scripts/verify_skill_version.py --re
 ## 阶段调度（只加载当前路径的详细规则）
 
 1. 核对获准输入范围、产品和资料清单。只做清单核查或 Should-Cost 可直接走下方共用主表和对应路径。四表有照片必须先执行第 2 步。
-2. 读取 [视觉执行与恢复](./references/vision-workflow.md)。首次 index，随后由可信运行器预检、逐页概览、分批读全部可读原图、登记局部表面并读必要裁切。每批用 vision_review.py next-batch 和 sync；响应、观察和输入摘要来自独立签名记录。只有 review-check 成功才开始最终整合。缺接入、占位返回或中断时保留进度并暂停视觉任务，不以 CSV 自证，不能擅自改成无图任务。
+2. 读取 [视觉执行与恢复](./references/vision-workflow.md)。已有索引禁止重建。VS Code 原生辅助试读按原生队列执行，到 AUXILIARY_ONLY 或 PAUSED 停止正式流程。正式路径首次 index，随后由可信运行器预检、逐页概览、分批读全部可读原图、登记局部表面并读必要裁切。每批用 vision_review.py next-batch 和 sync；响应、观察和输入摘要来自独立签名记录。只有 review-check 成功才开始最终整合。缺接入、占位返回或中断时保留进度并暂停视觉任务，不以 CSV 自证，不能擅自改成无图任务。
 3. 关联 BOM 与照片，按 [Finding Discovery](./references/finding-discovery.md) 记录表面、路径、候选、分诊、专业复审和 Insight。新局部证据需返回视觉阶段。确实无照片才执行 surface_scan.py index --no-photo --reason <缺图原因> --out-dir <发现目录>，披露 LIMITED。两条路径均须 discovery-check。
 4. 四表任务按 [四表细则与导出命令](./references/four-table-workflow.md) 完成草稿和正式导出。旧 check、独立 analysis-contract 和 reports/_drafts/ 均不能用于正式验收。
 5. 成本任务必须完整读取 [Should-Cost 工作流](./references/cost-workflow.md)，沿用 v1x 与 M1–M5。联合交付按相同身份先完成成本重算，再执行四表正式导出及交付检查。

@@ -87,11 +87,14 @@ def verify(key, item):
     return event
 
 
-def inventory(directory, root):
+def inventory(directory, root, *, native=False, full=True):
     import surface_scan as scan
     meta = json.loads((directory / "discovery.json").read_text(encoding="utf-8"))
     require(meta["schema"] == "finding-discovery/v1", "invalid schema")
     require(not meta["no_photo"], "no-photo mode cannot claim visual coverage")
+    # Native trials can read legacy ledgers without migrating or editing them.
+    if native and "run_id" not in meta:
+        meta["run_id"] = sha(encode(meta))[:32]
     require(re.fullmatch("[0-9a-f]{32}", meta.get("run_id", "")),
             "legacy discovery: use migrate once, preserve ledgers")
     rows = scan._csv_read(directory / "photo-index.csv", scan.PHOTO_FIELDS)
@@ -99,7 +102,7 @@ def inventory(directory, root):
     require(files and len(files) == len(rows), "inventory count changed")
     for i, (row, path) in enumerate(zip(rows, files), 1):
         require(row["Photo ID"] == f"P{i:04d}" and row["Path"] == path.relative_to(root).as_posix()
-                and row["SHA256"] == scan._digest(path), "inventory changed: " + str(i))
+                and ((native and not full) or row["SHA256"] == scan._digest(path)), "inventory changed: " + str(i))
     raw = [[r[k] for k in scan.PHOTO_FIELDS[:5]] for r in rows]
     binding = sha(encode([meta["run_id"], meta["product_id"], meta["scope_id"],
                           meta["skill_commit"], raw]))
@@ -136,11 +139,9 @@ def valid_observation(text):
         r"previously shown|vscode-chat-response-resource:|^\s*\w+://", text, re.I)
 
 
-def replay(directory, root, limit=5, *, finalize=False, restart=False, retry=None):
-    """Reconstruct progress from a contiguous signed journal, never from reviewed flags."""
-    import surface_scan as scan
+def visual_assets(directory, root, rows):
+    """Both modes use the same page, original, native ROI and path rules."""
     from PIL import Image
-    rows, binding = inventory(directory, root)
     test = directory / "vision-test.png"
     pages = {f"overview-{i//12+1:03d}": directory / f"overview-{i//12+1:03d}.jpg"
              for i in range(0, len(rows), 12)}
@@ -161,6 +162,16 @@ def replay(directory, root, limit=5, *, finalize=False, restart=False, retry=Non
     for k, path in assets.items():
         base = root if k in originals else directory
         require(path.resolve().is_relative_to(base.resolve()), "asset path escaped: " + k)
+    return pages, originals, crops, assets
+
+
+def replay(directory, root, limit=5, *, finalize=False, restart=False, retry=None):
+    """Reconstruct progress from a contiguous signed journal, never from reviewed flags."""
+    import surface_scan as scan
+    from PIL import Image
+    rows, binding = inventory(directory, root)
+    pages, originals, crops, assets = visual_assets(directory, root, rows)
+    test = assets["preflight"]
     log = TRUST.parent / "records" / binding
     entries = sorted(log.glob("*.json"))
     key = trust_key() if entries or finalize else None
@@ -255,13 +266,25 @@ def replay(directory, root, limit=5, *, finalize=False, restart=False, retry=Non
 def main(argv=None):
     import surface_scan as scan
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("action", choices=["migrate", "next-batch", "sync", "review-check"])
+    ap.add_argument("action", choices=["migrate", "next-batch", "sync", "review-check", "record"])
+    ap.add_argument("--mode", choices=["trusted", "native"], default="trusted")
+    ap.add_argument("--session")
+    ap.add_argument("--model")
+    ap.add_argument("--target")
+    ap.add_argument("--input", choices=["pixels", "uri", "empty", "error", "no-tool"])
+    ap.add_argument("--tool-ref", default="")
+    ap.add_argument("--observation", default="")
     ap.add_argument("--discovery", type=Path, required=True)
     ap.add_argument("--photo-root", type=Path, required=True)
     ap.add_argument("--limit", type=int, choices=range(1, 11), default=5)
     ap.add_argument("--restart-session", action="store_true", help="request a new preflight")
     ap.add_argument("--retry", help="explicitly retry a paused ID after intervention")
     args = ap.parse_args(argv)
+    if args.mode == "native":
+        import native_review
+        return native_review.main(args)
+    if args.action == "record":
+        ap.error("self-reported records are native-only")
     d, root = args.discovery.resolve(), args.photo_root.resolve()
     try:
         if args.action == "migrate":

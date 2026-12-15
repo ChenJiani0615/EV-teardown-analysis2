@@ -204,8 +204,13 @@ def main(argv=None):
     parser.add_argument("--active-skill", required=True,
                         help="SKILL.md path actually loaded by the agent/runtime")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--native-trial", action="store_true",
+                        help="Check only the isolated native trial branch. Never grants formal release.")
     args = parser.parse_args(argv)
-    result = check(args.repo_root, args.active_skill)
+    branch = "fix/native-vision-review" if args.native_trial else BRANCH
+    result = check(args.repo_root, args.active_skill, branch=branch)
+    if args.native_trial and result["status"] == "VERIFIED_LATEST":
+        result["status"] = "VERIFIED_NATIVE_TRIAL"
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
@@ -213,7 +218,7 @@ def main(argv=None):
               "remote:", result["remote_commit"], "local:", result["local_commit"])
         for item in result["errors"] + result["mismatches"][:12]:
             print(" -", item)
-    return 0 if result["status"] == "VERIFIED_LATEST" else 2
+    return 0 if result["status"] in ("VERIFIED_LATEST", "VERIFIED_NATIVE_TRIAL") else 2
 
 
 if __name__ == "__main__":
