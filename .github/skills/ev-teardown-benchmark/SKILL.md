@@ -7,6 +7,8 @@ description: "从汽车电子总成拆解照片、零件清单和工程资料做
 
 ## 0. 启动版本预检（必须首先执行，失败则禁止正式分析）
 
+**Excel + 八章 PPT 联调入口（仅 fix/benchmark-delivery）**：本段优先于下文正式分支和旧 PPT 原型路径。先用实际加载路径按下方命令追加 `--delivery-trial`，仅退出 0 且 `VERIFIED_DELIVERY_TRIAL` 可按 [交付操作说明](./references/delivery.md) 运行 `tools/run_benchmark.py`，仅允许工程复核。Native 可在本分支继续使用原生队列，永远保留 VISION_UNVERIFIED。不得冒充正式版本或通过修改索引升级。
+
 **隔离分支的原生试读例外**：仅在 `fix/native-vision-review` 上执行 Native 辅助试读时，先按下方相同命令追加 `--native-trial`，必须退出 0 且返回 `VERIFIED_NATIVE_TRIAL`。此路径只允许按[原生队列](./references/native-review.md)实际调用 view_image、保存辅助观察和未核实候选。不要执行 Trusted 预检或把缺少 runner.pub 当成原生试读的前置失败。不得正式验收。切换模型、恢复或压缩后重验并重开探针。以下正式分支规则不变。
 
 **本节优先于一切正式业务操作**，适用于清单核查、Finding Discovery、四表、Should-Cost、PPT 以及中断后的恢复。执行 Agent在读取公司拆解资料或调用任何分析生成器前，必须先确认“当前实际加载的 Skill”与 GitHub 正式**开发分支 `ChenJiani0615/EV-teardown-analysis2` 的 `dev/benchmark-html` 最新提交**完全一致。仓库的默认 `main` 不视为本轮最新版。禁止根据记忆、文件名、仓库目录存在或历史检查结果直接宣称已更新。
@@ -66,4 +68,4 @@ python .github/skills/ev-teardown-benchmark/scripts/part_table_check.py <清单.
 
 
 ## PPT 原型开发（仅用户明确要求时）
-当前默认交付仍为 Excel/Markdown，HTML 暂停。PPT 已建立无历史产品内容的空白版式、Excel → presentation-data.json → presentation-plan.json 的独立接口及通用原生 PPTX 审阅稿生成器。仅用户明确要求时，按 [presentation-interface.md](../../../tools/templates/pptx/presentation-interface.md) 提取已验收 Excel、编辑计划、校验并调用 tools/build_presentation.py。比格仅编辑计划文案，不手写数值卡、图表、坐标或 Shape ID，不直接编辑历史 PPT。程序生成完整八章节与封面，自动分页，超长分析行切换整宽详情页；保留行号、证据、缺图和成本边界。PPTX、manifest 与独立质量检查 JSON 均留在 reports/本任务目录。生成后必须运行 tools/validate_presentation.py，按接口说明核验保存后的实际文件；FAIL 阻断交付，修正源数据/文案/生成器后重新生成，不修改 manifest 绕过检查。STRUCTURAL_PASS_REVIEW_REQUIRED 仅表示结构与估算版式检查通过，仍须目标 PowerPoint 实际逐页审阅与工程审核。严禁调用旧产品专属生成脚本或默认示例数据；当前仍为审阅稿，需实际 PowerPoint 逐页检查和工程审核，尚不作为默认正式交付。
+当前默认交付仍为 Excel/Markdown，HTML 暂停。PPT 已建立无历史产品内容的空白版式、Excel → presentation-data.json → presentation-plan.json 的独立接口及通用原生 PPTX 审阅稿生成器。仅用户明确要求时，按 [presentation-interface.md](../../../tools/templates/pptx/presentation-interface.md) 提取已验收 Excel、编辑计划、校验并调用 tools/build_presentation.py。比格仅编辑计划文案，不手写数值卡、图表、坐标或 Shape ID，不直接编辑历史 PPT。程序生成完整八章节与封面，自动分页，超长分析行切换整宽详情页；保留行号、证据、缺图和成本边界。PPTX、manifest 与独立质量检查 JSON 均留在 reports/_drafts/本任务目录。生成后必须运行 tools/validate_presentation.py，按接口说明核验保存后的实际文件；FAIL 阻断交付，修正源数据/文案/生成器后重新生成，不修改 manifest 绕过检查。STRUCTURAL_PASS_REVIEW_REQUIRED 仅表示结构与估算版式检查通过，仍须目标 PowerPoint 实际逐页审阅与工程审核。严禁调用旧产品专属生成脚本或默认示例数据；当前仍为审阅稿，需实际 PowerPoint 逐页检查和工程审核，尚不作为默认正式交付。

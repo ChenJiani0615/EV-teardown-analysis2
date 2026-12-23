@@ -546,6 +546,12 @@ def main() -> int:
         write_xlsx(blocks, staged, append_to=staged if args.append_to else None,
                    prefix=args.sheet_prefix, alias_names=args.alias_names)
         if not draft:
+            import excel_delivery
+            if args.append_to:
+                excel_delivery.rebuild(staged)
+            excel_delivery.check(staged)
+            if args.should_cost:
+                excel_delivery.check(args.should_cost)
             cmd = [sys.executable, str(scripts / "benchmark_basis_check.py"), str(staged),
                    "--engineering-contract", "--finding-contract", *checks]
             for name, value in [("--should-cost", args.should_cost), ("--ref-sample", args.ref_sample)]:

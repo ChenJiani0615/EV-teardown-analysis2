@@ -9,7 +9,7 @@ Run only with approved local source files from the current task. Complete the ex
 From the repository root (replace task and product with the current identifiers):
 
 ```powershell
-python tools/extract_presentation_data.py --benchmark reports/task/Benchmark.xlsx --should-cost reports/task/Should-Cost.xlsx --product "Current product display name" --out-dir reports/task
+python tools/extract_presentation_data.py --benchmark reports/_drafts/task/Benchmark.xlsx --should-cost reports/_drafts/task/Should-Cost.xlsx --product "Current product display name" --out-dir reports/task
 ```
 
 Optional approved local images: `--vehicle-photo-1 <file>`, `--vehicle-photo-2 <file>`, `--explode <file>`. Missing photos are explicit; never reuse old images or silently duplicate an angle. Image path, content hash and pixel dimensions are recorded, not pixels embedded. No network access is required. Source workbooks and JSON stay local; never publish business data or paths to the public repository.
@@ -37,7 +37,7 @@ No x/y coordinates, Shape IDs, drawing ops, arbitrary expressions, alternate cos
 ## 3. Validate before rendering
 
 ```powershell
-python tools/validate_presentation_plan.py --benchmark reports/task/Benchmark.xlsx --should-cost reports/task/Should-Cost.xlsx --data reports/task/presentation-data.json --plan reports/task/presentation-plan.json
+python tools/validate_presentation_plan.py --benchmark reports/_drafts/task/Benchmark.xlsx --should-cost reports/_drafts/task/Should-Cost.xlsx --data reports/_drafts/task/presentation-data.json --plan reports/_drafts/task/presentation-plan.json
 ```
 
 Validation re-extracts from the workbook files and rechecks photos. It rejects changed inputs, hand-edited machine-owned data, incompatible plan schemas, missing or duplicated/reordered source rows, unknown references, unresolved metric tokens, and extra fields that attempt numerical or layout overrides. It is not a semantic fact checker; a human still checks selected findings, translations, claims and source applicability. A valid plan is not an accepted PPTX.
@@ -53,7 +53,7 @@ python -m pip install -r requirements-ppt.txt
 Then generate the native editable deck (the renderer revalidates both source workbooks, image hashes, data snapshot and prose plan):
 
 ```powershell
-python tools/build_presentation.py --benchmark reports/task/Benchmark.xlsx --should-cost reports/task/Should-Cost.xlsx --data reports/task/presentation-data.json --plan reports/task/presentation-plan.json --out reports/task/Benchmark.pptx
+python tools/build_presentation.py --benchmark reports/_drafts/task/Benchmark.xlsx --should-cost reports/_drafts/task/Should-Cost.xlsx --data reports/_drafts/task/presentation-data.json --plan reports/_drafts/task/presentation-plan.json --out reports/_drafts/task/Benchmark.pptx
 ```
 
 The new renderer starts with a fresh PowerPoint package. It uses the clean template's shared design palette and section order, and builds the page components dynamically; it never opens or duplicates a historical presentation. The blank PPTX is a visual reference for these components, not a deck with prefilled content. It creates native editable text boxes, shapes, tables and PowerPoint charts, and embeds only current-task raster images with their aspect ratio preserved.
@@ -72,7 +72,7 @@ Basic renderer checks: all eight sections in order, source rows represented, sha
 After generation, run the gate against the exact saved deck, source workbooks, prose plan and renderer manifest:
 
 ```powershell
-python tools/validate_presentation.py --benchmark reports/task/Benchmark.xlsx --should-cost reports/task/Should-Cost.xlsx --data reports/task/presentation-data.json --plan reports/task/presentation-plan.json --pptx reports/task/Benchmark.pptx --manifest reports/task/Benchmark.manifest.json --out reports/task/Benchmark.quality.json
+python tools/validate_presentation.py --benchmark reports/_drafts/task/Benchmark.xlsx --should-cost reports/_drafts/task/Should-Cost.xlsx --data reports/_drafts/task/presentation-data.json --plan reports/_drafts/task/presentation-plan.json --pptx reports/_drafts/task/Benchmark.pptx --manifest reports/_drafts/task/Benchmark.manifest.json --out reports/_drafts/task/Benchmark.quality.json
 ```
 
 A nonzero exit code and FAIL block PPT handoff. The report includes error codes, slide numbers/shape names where applicable, and source/data/plan/deck hashes. Fix the underlying source, plan or generator, regenerate and rerun. Do not edit or re-sign the manifest to bypass a check. Explicit --overwrite only for a same-task quality report update.

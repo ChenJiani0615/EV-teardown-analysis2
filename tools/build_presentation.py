@@ -615,7 +615,7 @@ def main():
     for key in ("benchmark","should-cost","data","plan","out"):ap.add_argument("--"+key,type=Path,required=True)
     ap.add_argument("--allow-draft",action="store_true");ap.add_argument("--overwrite",action="store_true")
     a=ap.parse_args();target=a.out.resolve()
-    if not target.is_relative_to(REPORTS.resolve()) or target.parent==REPORTS.resolve():ap.error("--out must be inside a specific task folder under reports/")
+    if not target.is_relative_to(REPORTS.resolve()/"_drafts") or target.parent==REPORTS.resolve()/"_drafts":ap.error("Standalone PPT preview requires reports/_drafts/<task>/")
     if not target.with_suffix(".manifest.json").resolve().is_relative_to(target.parent):ap.error("Manifest path escapes task folder")
     audit=build(a.benchmark,a.should_cost,json.loads(a.data.read_text(encoding="utf-8")),
                 json.loads(a.plan.read_text(encoding="utf-8")),target,allow_draft=a.allow_draft,overwrite=a.overwrite)
