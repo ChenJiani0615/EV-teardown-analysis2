@@ -3,7 +3,7 @@
 仅在获准环境操作。保留原任务目录、成本输入、照片、台账。配置、签名、渲染图和 reports 均为本地资料，不提交。Windows 建议单独检出，避免 Git 自动换行改变预检散列。
 
 ```powershell
-git -c core.autocrlf=false clone --branch fix/benchmark-delivery --single-branch https://github.com/ChenJiani0615/EV-teardown-analysis2.git EV-delivery
+git -c core.autocrlf=false clone --branch fix/benchmark-engineering --single-branch https://github.com/ChenJiani0615/EV-teardown-analysis2.git EV-delivery
 cd EV-delivery
 git config core.autocrlf false
 python -m pip install -r requirements-ppt.txt
@@ -28,7 +28,7 @@ python .github/skills/ev-teardown-benchmark/scripts/verify_skill_version.py --re
 python tools/run_benchmark.py D:/local/job.json --active-skill $active --delivery-trial
 ```
 
-每次补完资料、恢复或修改后重跑同一命令。退出 2 代表尚未归档，读控制台及 reports/_drafts/review01/Validation-Report.json。版本失败直接停，不依赖旧状态。任务目录由程序管理，仅编辑 brief.json。保留证据，不用重新建索引。运行前关闭相关 Excel 与 PPT 文件。
+每次补完资料、恢复或修改后重跑同一命令。退出 2 代表尚未归档，读控制台及 reports/_drafts/review01/Validation-Report.json。版本失败直接停，不依赖旧状态。任务目录由程序管理，仅编辑 brief.json 和 engineering.json，先按 [工程复核要求](engineering.md) 完成台账。保留证据，不用重新建索引。运行前关闭相关 Excel 与 PPT 文件。
 
 1. INDEX_REQUIRED 先核对旧目录，仅确实为新任务才按原流程 index。VISION_UNVERIFIED 读取 queue.next_batch，按 [视觉工作流](vision-workflow.md) 逐张调用 view_image，立即用 vision_review.py record 记录本批实际结果。每批默认三张原图。遇 URI、空白、重复引用、失败按原规则保留 pending。换会话或模型更新对应字段，重做探针。程序不代替 Agent 调用模型。Trusted 设 mode 为 trusted，仍需原独立运行器和 sync。
 2. 按正式研究要求填表面、路径、Finding、照片的 Record IDs 与 View。Native 不改原索引状态，仅临时映射供结构检查，0-Scope 写 Finding Discovery: LIMITED; VISION_UNVERIFIED，注明覆盖、缺口和待复核事项。禁止以此宣称正式 Discovery 完成。Trusted 仍走原完整 finding-contract。

@@ -61,10 +61,38 @@ class Delivery(unittest.TestCase):
         self.assertEqual(self.execute()["stage"],"VISION_UNVERIFIED")
         self.assertFalse((self.out/"Benchmark.xlsx").exists())
 
+    def fill_review(self):
+        self.assertEqual(self.execute()["stage"], "ENGINEERING_INPUT_REQUIRED")
+        path = self.out/"engineering.json"
+        x = app.load(path)
+        sid = next(iter(x["instances"]))
+        x["instances"][sid]["location"]="Fixture top face"
+        x["parts"]["POS-A"].update(expected_interfaces=1, interfaces=[sid], allocations={"D01":2})
+        x["steps"]["D01"].update(records=["POS-A"],location="fixture",kind="install")
+        for r in x["rows"].values():
+            r.update(fact="Fixture rib",basis="P0001",inference="Possible stiffener")
+        x["decisions"]["F003"].update(alternative="separate support",boundary="fixture only",
+            decision="compare ribs",falsifier="no deflection improvement")
+        app.save(path,x)
+
+    def test_engineering_mismatches(self):
+        self.markdown()
+        self.case.valid()
+        self.fill_review()
+        path = self.out/"engineering.json"
+        for change in (dict(expected_interfaces=2), dict(allocations={"D01":152}),dict(allocations={})):
+            import copy
+            original = app.load(path)
+            review = copy.deepcopy(original)
+            review["parts"]["POS-A"].update(change)
+            with self.assertRaisesRegex(ValueError, "Engineering review"):
+                app.engineering_review.validate(review, original, self.cfg["record_map"])
+
     def test_signed_delivery(self):
         self.case.valid()
         self.cfg["palette"] = {"teal":"005080"}
         self.markdown()
+        self.fill_review()
         self.assertEqual(self.execute()["stage"], "REVIEW_BRIEF")
         path = self.out/"brief.json"
         brief = app.load(path)
@@ -92,7 +120,7 @@ class Delivery(unittest.TestCase):
             self.execute(wrong)
         self.assertEqual(self.execute(sig)["stage"],"EngineeringReview")
         self.md.write_text("stale",encoding="utf8")
-        with self.assertRaisesRegex(ValueError,"Stale"):
+        with self.assertRaisesRegex(ValueError,"Stale|stale"):
             self.execute(sig)
 
     def test_native_review_only(self):
@@ -114,13 +142,14 @@ class Delivery(unittest.TestCase):
             app.native_review.step(app.argparse.Namespace(action="record",discovery=d,photo_root=self.case.photos,
                 session="test",model="mock",restart_session=False,retry=None,limit=3,target=item["target"],
                 input="pixels",observation=observation,tool_ref=None))
+        self.fill_review()
         self.assertEqual(self.execute()["stage"], "REVIEW_BRIEF")
         path = self.out/"brief.json"
         brief = app.load(path)
         brief["system_summary"] = dict(text="Local fixture support",row_ids=["M01"])
         app.save(path,brief)
         result = self.execute()
-        self.assertEqual((result["tier"],result["vision"]), ("EngineeringReview","VISION_UNVERIFIED"))
+        self.assertEqual((result["proposed_tier"],result["vision"]), ("EngineeringReview","VISION_UNVERIFIED"))
         self.assertEqual(before,index.read_bytes())
         self.assertTrue(app.scan.validate_discovery(d,self.case.photos)[0])
 

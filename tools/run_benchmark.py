@@ -24,11 +24,12 @@ import office_preview
 import export_report
 import extract_presentation_data as source
 import delivery_plan
+import engineering_review
 import build_presentation
 import validate_presentation
 from report_paths import REPORTS
 
-TRIAL = "fix/benchmark-delivery"
+TRIAL = "fix/benchmark-engineering"
 DOMAIN = b"EVBenchmark/engineering-release/v1\0"
 
 
@@ -194,6 +195,14 @@ def run(cfg, folder, revision, trial, signature=None):
     data = source.extract(b, c, display_name=display, images=cfg.get("images"))
     mapping = delivery_plan.crosswalk(scan._csv_read(d/"findings.csv", scan.FINDING_FIELDS),
                                       source.strict_book(c), cfg.get("record_map", {}))
+    model = engineering_review.template(data, source.strict_book(c), d, mapping)
+    audit = folder/"engineering.json"
+    if not signature and (not audit.exists() or load(audit).get("binding") != model["binding"]):
+        target = folder/"engineering.next.json" if audit.exists() else audit
+        save(target, model)
+        return dict(stage="ENGINEERING_INPUT_REQUIRED", path=str(target))
+    engineering_review.validate(load(audit), model, cfg.get("record_map", {}))
+    inputs["engineering"] = source.digest(audit)
     # Rebuilt zip timestamps may differ. Bind edits to source content, not zip timestamps.
     token = source.canonical_hash([inputs, mapping, data["tables"], data["cost"], data["images"]])
     brief = folder/"brief.json"
@@ -218,9 +227,9 @@ def run(cfg, folder, revision, trial, signature=None):
         quality = validate_presentation.validate(b, c, data, plan, ppt, load(ppt.with_suffix(".manifest.json")))
     save(folder/"quality.json", quality)
     vr.require(not quality["errors"], "Review quality.json")
-    vr.require(snapshot() == inputs, "Sources changed during review")
+    vr.require(dict(snapshot(), engineering=source.digest(audit)) == inputs, "Sources changed during review")
     tier = "EngineeringReview" if native or trial else "Trusted"
-    files = [b, c, ppt, ppt.with_suffix(".manifest.json"), brief, folder/"finding-map.json",
+    files = [audit, b, c, ppt, ppt.with_suffix(".manifest.json"), brief, folder/"finding-map.json",
              folder/"plan.json", folder/"data.json", folder/"quality.json"]
     if cfg.get("palette"):
         if not signature:
@@ -236,11 +245,11 @@ def run(cfg, folder, revision, trial, signature=None):
                    identity=data["identity"], inputs=inputs, files={p.name:source.digest(p) for p in files})
     if not signature:
         save(folder/"approval.json", request)
-        return dict(stage="ENGINEER_REVIEW_REQUIRED", tier=tier, vision=request["vision"])
+        return dict(stage="ENGINEER_REVIEW_REQUIRED", proposed_tier=tier, archived=False, vision=request["vision"])
     vr.require(request == load(folder/"approval.json"), "Prepare again: approval snapshot changed")
     if tier == "Trusted":
         vr.require(data["cost"]["status"] == "complete", "Incomplete cost")
-    return dict(stage=tier, vision=request["vision"], bundle=publish(folder, request, signature))
+    return dict(stage=tier, archived=True, vision=request["vision"], bundle=publish(folder, request, signature))
 
 
 def main():

@@ -7,7 +7,9 @@ description: "从汽车电子总成拆解照片、零件清单和工程资料做
 
 ## 0. 启动版本预检（必须首先执行，失败则禁止正式分析）
 
-**Excel + 八章 PPT 联调入口（仅 fix/benchmark-delivery）**：本段优先于下文正式分支和旧 PPT 原型路径。先用实际加载路径按下方命令追加 `--delivery-trial`，仅退出 0 且 `VERIFIED_DELIVERY_TRIAL` 可按 [交付操作说明](./references/delivery.md) 运行 `tools/run_benchmark.py`，仅允许工程复核。Native 可在本分支继续使用原生队列，永远保留 VISION_UNVERIFIED。不得冒充正式版本或通过修改索引升级。
+**工程复核分支**：在本分支交付 Excel 与 PPT 时，必须走 tools/run_benchmark.py 及 [工程台账](references/engineering.md)。ENGINEERING_INPUT_REQUIRED 时由 Agent 依据本地证据填表再续跑。单独导出不构成工程验收。
+
+**Excel + 八章 PPT 联调入口（仅 fix/benchmark-engineering）**：本段优先于下文正式分支和旧 PPT 原型路径。先用实际加载路径按下方命令追加 `--delivery-trial`，仅退出 0 且 `VERIFIED_DELIVERY_TRIAL` 可按 [交付操作说明](./references/delivery.md) 运行 `tools/run_benchmark.py`，仅允许工程复核。Native 可在本分支继续使用原生队列，永远保留 VISION_UNVERIFIED。不得冒充正式版本或通过修改索引升级。
 
 **隔离分支的原生试读例外**：仅在 `fix/native-vision-review` 上执行 Native 辅助试读时，先按下方相同命令追加 `--native-trial`，必须退出 0 且返回 `VERIFIED_NATIVE_TRIAL`。此路径只允许按[原生队列](./references/native-review.md)实际调用 view_image、保存辅助观察和未核实候选。不要执行 Trusted 预检或把缺少 runner.pub 当成原生试读的前置失败。不得正式验收。切换模型、恢复或压缩后重验并重开探针。以下正式分支规则不变。
 
