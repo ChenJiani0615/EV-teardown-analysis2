@@ -9,7 +9,7 @@ description: "从汽车电子总成拆解照片、零件清单和工程资料做
 
 **工程复核分支**：在本分支交付 Excel 与 PPT 时，必须走 tools/run_benchmark.py 及 [工程台账](references/engineering.md)。ENGINEERING_INPUT_REQUIRED 时由 Agent 依据本地证据填表再续跑。单独导出不构成工程验收。
 
-**Excel + 八章 PPT 联调入口（仅 fix/benchmark-engineering）**：本段优先于下文正式分支和旧 PPT 原型路径。先用实际加载路径按下方命令追加 `--delivery-trial`，仅退出 0 且 `VERIFIED_DELIVERY_TRIAL` 可按 [交付操作说明](./references/delivery.md) 运行 `tools/run_benchmark.py`，仅允许工程复核。Native 可在本分支继续使用原生队列，永远保留 VISION_UNVERIFIED。不得冒充正式版本或通过修改索引升级。
+**Excel + 八章 PPT 联调入口（仅 fix/benchmark-v3）**：本段优先于下文正式分支和旧 PPT 原型路径。先用实际加载路径按下方命令追加 `--delivery-trial`，仅退出 0 且 `VERIFIED_DELIVERY_TRIAL` 可按 [交付操作说明](./references/delivery.md) 运行 `tools/run_benchmark.py`，仅允许工程复核。Native 可在本分支继续使用原生队列，永远保留 VISION_UNVERIFIED。不得冒充正式版本或通过修改索引升级。
 
 **隔离分支的原生试读例外**：仅在 `fix/native-vision-review` 上执行 Native 辅助试读时，先按下方相同命令追加 `--native-trial`，必须退出 0 且返回 `VERIFIED_NATIVE_TRIAL`。此路径只允许按[原生队列](./references/native-review.md)实际调用 view_image、保存辅助观察和未核实候选。不要执行 Trusted 预检或把缺少 runner.pub 当成原生试读的前置失败。不得正式验收。切换模型、恢复或压缩后重验并重开探针。以下正式分支规则不变。
 
@@ -37,7 +37,7 @@ python .github/skills/ev-teardown-benchmark/scripts/verify_skill_version.py --re
 | 数据质量、质量占比、父子件或字段核对 | 清单核查 | 核查结果与问题清单 |
 | 工程对标和设计启发 | 四表分析 | xlsx（一页签一表）+ Markdown 源文件 |
 | 单件或总成成本、敏感性、降本 | Should-Cost | 可复算 xlsx |
-| 汇报 | 先确定所需分析，再按固定模板排版 | Excel + Markdown；HTML 暂停，PPTX 仅按用户明确要求开展原型开发 |
+| 汇报 | 先确定所需分析，再按固定模板排版 | Excel + Markdown；HTML 暂停，PPTX 使用已批准的英文 V3 模板 |
 
 已有资料能确定对象时直接工作。车型、年款、配置、桥位、总成边界中缺少某项，记录未知及受影响的结论；只有它阻止计算或识别时才询问。无照片可做清单与价格分析，无报价可做明确标注的估算。输入和输出不要求同时包含四表与 Should-Cost。
 
@@ -66,8 +66,9 @@ python .github/skills/ev-teardown-benchmark/scripts/part_table_check.py <清单.
 1. 核对件号、数量、层级和证据主表；每个事实/推断可回溯。
 2. 四表核对比较对象、来源、因果边界、工艺先后；新分析必须完成 Finding Discovery 台账与 --finding-contract 门禁，结构合规不代表发现质量通过；交付的 xlsx 与 md 源文件同源，不各自手改。
 3. 成本表核对每个实物件 Low/Base/High、计入层级、自动预留为零、`PPC=MAT+VA`、区间与透视闭合差；已选 L0 的每个必要工序必须有效，缺节拍/费率/上游累计时标工序未完成，不自动转 L2。BOM 单价手改无效后，核对对应工序已退出贡献。
-4. Should-Cost 生成后及每次编辑后，必须本地 Excel 完整重算并保存（COM CalculateFullRebuild 或 Excel 完整重算）；扫描错误格和缺缓存。核对 BOM、VA、PPC、M5 占比、零额预留及数量假设。HTML 暂停；PPTX 仅按用户明确要求开展原型开发，保留历史代码，不作为本阶段默认交付。
+4. Should-Cost 生成后及每次编辑后，必须本地 Excel 完整重算并保存（COM CalculateFullRebuild 或 Excel 完整重算）；扫描错误格和缺缓存。核对 BOM、VA、PPC、M5 占比、零额预留及数量假设。HTML 暂停；PPTX 使用已批准的英文 V3 模板，保留历史代码，不作为本阶段默认交付。
 
 
-## PPT 原型开发（仅用户明确要求时）
-当前默认交付仍为 Excel/Markdown，HTML 暂停。PPT 已建立无历史产品内容的空白版式、Excel → presentation-data.json → presentation-plan.json 的独立接口及通用原生 PPTX 审阅稿生成器。仅用户明确要求时，按 [presentation-interface.md](../../../tools/templates/pptx/presentation-interface.md) 提取已验收 Excel、编辑计划、校验并调用 tools/build_presentation.py。比格仅编辑计划文案，不手写数值卡、图表、坐标或 Shape ID，不直接编辑历史 PPT。程序生成完整八章节与封面，自动分页，超长分析行切换整宽详情页；保留行号、证据、缺图和成本边界。PPTX、manifest 与独立质量检查 JSON 均留在 reports/_drafts/本任务目录。生成后必须运行 tools/validate_presentation.py，按接口说明核验保存后的实际文件；FAIL 阻断交付，修正源数据/文案/生成器后重新生成，不修改 manifest 绕过检查。STRUCTURAL_PASS_REVIEW_REQUIRED 仅表示结构与估算版式检查通过，仍须目标 PowerPoint 实际逐页审阅与工程审核。严禁调用旧产品专属生成脚本或默认示例数据；当前仍为审阅稿，需实际 PowerPoint 逐页检查和工程审核，尚不作为默认正式交付。
+## 英文 PPT（V3 已批准，所有新报告使用）
+
+收到新 PPT 任务，在版本预检后先读 [V3 生成规则](references/presentation-v3.md)。每次必须主动检索本次车型、年款、配置、市场，打开原始来源再重写第 3 页。禁止复用前车的介绍、图片、数字、总结或旧演示文稿。检索受限就汇报缺口，保留 Excel 成果。使用 tools/run_benchmark.py，独立旧版生成器仅供历史回归。

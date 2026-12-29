@@ -209,7 +209,7 @@ def main(argv=None):
     trials.add_argument("--native-trial", action="store_true",
                         help="Check only the isolated native trial branch. Never grants formal release.")
     args = parser.parse_args(argv)
-    branch = "fix/benchmark-engineering" if args.delivery_trial else "fix/native-vision-review" if args.native_trial else BRANCH
+    branch = "fix/benchmark-v3" if args.delivery_trial else "fix/native-vision-review" if args.native_trial else BRANCH
     result = check(args.repo_root, args.active_skill, branch=branch)
     if args.native_trial and result["status"] == "VERIFIED_LATEST":
         result["status"] = "VERIFIED_NATIVE_TRIAL"

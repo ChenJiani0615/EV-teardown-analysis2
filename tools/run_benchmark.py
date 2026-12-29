@@ -25,11 +25,12 @@ import export_report
 import extract_presentation_data as source
 import delivery_plan
 import engineering_review
+import v3_deck
 import build_presentation
 import validate_presentation
 from report_paths import REPORTS
 
-TRIAL = "fix/benchmark-engineering"
+TRIAL = "fix/benchmark-v3"
 DOMAIN = b"EVBenchmark/engineering-release/v1\0"
 
 
@@ -205,26 +206,29 @@ def run(cfg, folder, revision, trial, signature=None):
     inputs["engineering"] = source.digest(audit)
     # Rebuilt zip timestamps may differ. Bind edits to source content, not zip timestamps.
     token = source.canonical_hash([inputs, mapping, data["tables"], data["cost"], data["images"]])
+    vehicle = cfg.get("vehicle", {})
+    if not all(vehicle.get(k) for k in ("model","year","market","trim")):
+        return dict(stage="VEHICLE_RESEARCH_REQUIRED", fields=["model","year","market","trim"])
     brief = folder/"brief.json"
     if not signature:
         save(folder/"data.json", data)
         save(folder/"finding-map.json", mapping)
         if not brief.exists() or load(brief).get("snapshot") != token:
             target = folder/"brief.next.json" if brief.exists() else brief
-            save(target, dict(snapshot=token, language=cfg.get("language","en"),
+            save(target, dict(snapshot=token, language="en", v3=v3_deck.blank(data,vehicle),
                               system_summary=dict(text="", row_ids=[]), highlights={}, edits={}))
             return dict(stage="REVIEW_BRIEF", path=str(target))
     notes = load(brief)
     vr.require(notes["snapshot"] == token, "Stale brief")
-    plan = delivery_plan.compose(data, notes, mapping)
+    plan = delivery_plan.compose(data, {k:x for k,x in notes.items() if k!="v3"}, mapping)
     ppt = folder/"Benchmark.pptx"
     with brand(cfg.get("palette", {})):
         if not signature:
             save(folder/"plan.json", plan)
-            build_presentation.build(b, c, data, plan, ppt, overwrite=True)
+
         for name, expected in (("plan", plan), ("data", data), ("finding-map", mapping)):
             vr.require(load(folder/(name+".json")) == expected, "Stale " + name)
-        quality = validate_presentation.validate(b, c, data, plan, ppt, load(ppt.with_suffix(".manifest.json")))
+        quality = v3_deck.deliver(b,c,data,plan,notes,vehicle,ppt,signature)
     save(folder/"quality.json", quality)
     vr.require(not quality["errors"], "Review quality.json")
     vr.require(dict(snapshot(), engineering=source.digest(audit)) == inputs, "Sources changed during review")
@@ -248,6 +252,7 @@ def run(cfg, folder, revision, trial, signature=None):
         return dict(stage="ENGINEER_REVIEW_REQUIRED", proposed_tier=tier, archived=False, vision=request["vision"])
     vr.require(request == load(folder/"approval.json"), "Prepare again: approval snapshot changed")
     if tier == "Trusted":
+        vr.require(all(x["status"]=="provided" for x in data["images"].values()),"Missing V3 artwork")
         vr.require(data["cost"]["status"] == "complete", "Incomplete cost")
     return dict(stage=tier, archived=True, vision=request["vision"], bundle=publish(folder, request, signature))
 

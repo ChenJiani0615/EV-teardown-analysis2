@@ -23,7 +23,7 @@ class Delivery(unittest.TestCase):
         self.out.mkdir()
         self.md = self.root/"fixture.md"
         cost(self.root/"cost.xlsx", "SYN","fixture")
-        self.cfg = dict(discovery=str(case.disc), photos=str(case.photos), mode="trusted",
+        self.cfg = dict(vehicle=dict(model="Fixture",year=2025,trim="Standard",market="UK"),discovery=str(case.disc), photos=str(case.photos), mode="trusted",
                         display_name="Synthetic", markdown=str(self.md), cost=str(self.root/"cost.xlsx"),
                         record_map={"POS-1":"POS-A"}, rebuild=False)
 
@@ -88,6 +88,19 @@ class Delivery(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Engineering review"):
                 app.engineering_review.validate(review, original, self.cfg["record_map"])
 
+    def fill_v3(self,brief):
+        v=brief["v3"]
+        v.update(scope="Rear drive",focus=["M01"],summaries=dict.fromkeys("CABD","Review fixture load paths."))
+        v["search"]=dict(query="2025 Fixture Standard UK",checked=app.v3_deck.date.today().isoformat(),
+                         sources=[dict(title="Fixture specification",url="https://example.org/fixture")])
+        for i,item in enumerate(v["overview"]):
+            item.update(heading="Fixture group "+str(i),fact="Test fixture.",source=1)
+        for card in v["cards"].values():
+            for k in card:
+                card[k]="Fixture "+k
+        for k in v["functions"]:
+            v["functions"][k]="Fixture hardware"
+
     def test_signed_delivery(self):
         self.case.valid()
         self.cfg["palette"] = {"teal":"005080"}
@@ -99,6 +112,7 @@ class Delivery(unittest.TestCase):
         brief["system_summary"] = dict(text="Fixture load path",row_ids=["M01"])
         brief["highlights"] = {"F003":dict(baseline="Separate support",impact="Potential stiffness",
             boundary="At fixture load",decision="Compare ribs",verification="Deflection test")}
+        self.fill_v3(brief)
         app.save(path,brief)
         self.assertEqual(self.execute()["stage"],"ENGINEER_REVIEW_REQUIRED")
         mapping = app.load(self.out/"finding-map.json")
@@ -147,6 +161,7 @@ class Delivery(unittest.TestCase):
         path = self.out/"brief.json"
         brief = app.load(path)
         brief["system_summary"] = dict(text="Local fixture support",row_ids=["M01"])
+        self.fill_v3(brief)
         app.save(path,brief)
         result = self.execute()
         self.assertEqual((result["proposed_tier"],result["vision"]), ("EngineeringReview","VISION_UNVERIFIED"))
@@ -161,3 +176,36 @@ class Delivery(unittest.TestCase):
         wb.save(path)
         with self.assertRaisesRegex(ValueError,"cache"):
             app.excel_delivery.check(path)
+
+    def test_v3_rejects_wrong_vehicle_and_missing_source(self):
+        import copy
+        data = dict(display_name="Demo motor", tables={"A":[{"id":"M01"}]},
+                    cost={"functional_mat":[{"function":"motor"}]})
+        brief = {"v3":app.v3_deck.blank(data,self.cfg["vehicle"])}
+        self.fill_v3(brief)
+        plan = dict(language="en",key_findings=[])
+        app.v3_deck.check(data,plan,brief,self.cfg["vehicle"])
+        for change in [{"sources":[]},{"query":"Previous product"},{"checked":"2000-01-01"}]:
+            stale = copy.deepcopy(brief)
+            stale["v3"]["search"].update(change)
+            with self.assertRaises(ValueError):
+                app.v3_deck.check(data,plan,stale,self.cfg["vehicle"])
+        with self.assertRaises(ValueError):
+            app.v3_deck.check(data,plan,brief,dict(self.cfg["vehicle"],model="Another car"))
+
+    def test_v3_workbook_split_and_pagination(self):
+        deck = app.v3_deck
+        data = dict(display_name="Drive unit",tables={g:[{"id":g+str(i)} for i in range(19 if g=="D" else 5)]
+                    for g in "CABD"},cost=dict(metrics={k:dict(value=v) for k,v in
+                    zip(["mat_full","va_base","ppc_base"],[100,10,110])},
+                    functional_mat=[dict(function="drive",value=80),dict(function="box",value=20)]))
+        v = deck.blank(data,self.cfg["vehicle"])
+        v.update(functions={"drive":"Motor","box":"Housing"},focus=["A0"])
+        book={"sheets":{"3-ProcessCost":[{"cells":[{"value":key},None,None,{"value":val}]} for
+                         key,val in [("PDC",4),("PDC + PDOH",6),("MOH",3)]]}}
+        stacks=deck.breakdown(data,book,v)
+        self.assertEqual(stacks,[{"MAT":100,"VA":10},{"Motor":80,"Housing":20},
+                               {"Costed operations":4,"Estimated integration":6}])
+        self.assertIn("80.0%",deck.cost_slots(stacks)[22])
+        pages=list(deck.pages(data,v,stacks))
+        self.assertEqual([len(page[3]) for page in pages if page[1]==8],[9,9,1])
